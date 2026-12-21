@@ -15,7 +15,8 @@ government service.
 
 ## What this release does
 
-- Registers the module with the LibreFinance core (enable it per workspace in the module list).
+- Registers the module with the LibreFinance core (enable it per workspace in the module list). Its
+  screens are in the LibreFinance interface (Manage, Brazilian accounting).
 - Fiscal profile per company: tax regime, cooperative, first year of the cooperative specific
   regime of CBS/IBS, and environment. See [docs/PROFILE.md](docs/PROFILE.md).
 - Government API credentials per company, kind and environment (Receita Federal client for the
@@ -23,8 +24,10 @@ government service.
   credentials manager and is never returned or logged.
 - The Receita Federal referential chart of accounts (`br.rfb.referencial`) as a core account
   mapping scheme, so ledger accounts can be mapped to referential codes.
+- Obligations calendar: the federal obligations of a company and their legal deadlines on
+  national business days, each with its source norm. See [docs/OBLIGATIONS.md](docs/OBLIGATIONS.md).
 
-The obligations calendar, the setup wizard and the dashboard come next (issue #1), followed by
+The setup wizard and the dashboard come next (issue #1), followed by
 the CBS/IBS assessment, SPED and EFD-Reinf (see the issues of this repository).
 
 ## Production environment

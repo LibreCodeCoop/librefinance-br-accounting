@@ -96,6 +96,60 @@
                     }
                 }
             },
+            "Obligation": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "period",
+                    "dueDate",
+                    "source"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "period": {
+                        "type": "string"
+                    },
+                    "dueDate": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ObligationCalendar": {
+                "type": "object",
+                "required": [
+                    "companyId",
+                    "from",
+                    "to",
+                    "obligations"
+                ],
+                "properties": {
+                    "companyId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "obligations": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Obligation"
+                        }
+                    }
+                }
+            },
             "Profile": {
                 "type": "object",
                 "required": [
@@ -600,6 +654,140 @@
                 }
             }
         },
+        "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/obligations": {
+            "get": {
+                "operationId": "obligation-index",
+                "summary": "List the federal obligations of a company due in a range of months, with their legal deadlines",
+                "tags": [
+                    "obligation"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "description": "First month (YYYY-MM)",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "description": "Last month (YYYY-MM), at most 24 months after the first",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Obligations ordered by due date (national business days)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ObligationCalendar"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Module disabled for the workspace or the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace, module or fiscal profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid month or range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/profiles": {
             "get": {
                 "operationId": "profile-index",
@@ -877,7 +1065,7 @@
     "tags": [
         {
             "name": "page",
-            "description": "Module page linked from the LibreFinance module list; the setup wizard arrives in a later release."
+            "description": "Module link from the LibreFinance module list. The screens live in the one LibreFinance interface (view brAccounting); this only checks the module and redirects there, never to a URL taken from the request."
         }
     ]
 }
