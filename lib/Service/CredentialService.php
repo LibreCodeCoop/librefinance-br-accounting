@@ -160,12 +160,7 @@ final class CredentialService {
 	}
 
 	private function requireCompany(int $spaceId, int $companyId, string $cnpj): void {
-		$this->finance->requireModuleCapability($spaceId, Application::APP_ID, 'workspace.configure');
-		$this->finance->requireCompanyCnpj($spaceId, Application::APP_ID, $companyId, $cnpj);
-		$profile = $this->profiles->row($spaceId, $companyId);
-		if ($profile === null || (string)$profile['cnpj'] !== $cnpj) {
-			throw new DomainException('profile_not_found');
-		}
+		$this->profiles->requireConfigurable($spaceId, $companyId, $cnpj);
 	}
 
 	/** @return array{clientId: string, secret: string}|null */

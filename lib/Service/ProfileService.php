@@ -116,6 +116,23 @@ final class ProfileService {
 		return $row === false ? null : $row;
 	}
 
+	/**
+	 * Checks for a change to a company's data in this app: workspace.configure,
+	 * the company's CNPJ and its stored fiscal profile, which it returns.
+	 *
+	 * @return array<string, mixed>
+	 * @throws DomainException see FinanceApi; profile_not_found
+	 */
+	public function requireConfigurable(int $spaceId, int $companyId, string $cnpj): array {
+		$this->finance->requireModuleCapability($spaceId, Application::APP_ID, 'workspace.configure');
+		$this->finance->requireCompanyCnpj($spaceId, Application::APP_ID, $companyId, $cnpj);
+		$profile = $this->row($spaceId, $companyId);
+		if ($profile === null || (string)$profile['cnpj'] !== $cnpj) {
+			throw new DomainException('profile_not_found');
+		}
+		return $profile;
+	}
+
 	public function productionAllowed(): bool {
 		return $this->config->getSystemValue(Application::PRODUCTION_CONFIG_KEY, false) === true;
 	}

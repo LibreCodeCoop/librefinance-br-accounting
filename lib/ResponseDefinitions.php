@@ -56,6 +56,55 @@ namespace OCA\LibreFinanceBrAccounting;
  *     obligations: list<LibreFinanceBrAccountingObligation>,
  * }
  *
+ * @psalm-type LibreFinanceBrAccountingImportError = array{
+ *     error: string,
+ *     errors: list<array{row: int, error: string}>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingAssociate = array{
+ *     id: int,
+ *     taxId: string,
+ *     name: string,
+ *     admittedOn: ?string,
+ *     leftOn: ?string,
+ *     updatedBy: string,
+ *     updatedAt: int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingAssociateList = array{
+ *     associates: list<LibreFinanceBrAccountingAssociate>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingAssociateState = array{
+ *     tax_id: string,
+ *     name: string,
+ *     admitted_on: ?string,
+ *     left_on: ?string,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingAssociateLog = array{
+ *     entries: list<array{
+ *         associateId: int,
+ *         action: 'created'|'updated'|'deleted',
+ *         before: ?LibreFinanceBrAccountingAssociateState,
+ *         after: ?LibreFinanceBrAccountingAssociateState,
+ *         actor: string,
+ *         at: int,
+ *     }>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingAssociatesFile = array{
+ *     date: string,
+ *     fileName: ?string,
+ *     content: ?string,
+ *     count: int,
+ *     problems: list<array{id: int, problem: string}>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingImported = array{
+ *     created: int,
+ * }
+ *
  * @psalm-type LibreFinanceBrAccountingDeleted = array{
  *     deleted: bool,
  * }
