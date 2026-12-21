@@ -1,0 +1,53 @@
+<!--
+SPDX-FileCopyrightText: 2026 LibreCode Coop and contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+# CBS and IBS postings
+
+The module posts the tax reform assessment in the LibreFinance ledger with a
+mixed model, the one large ERPs use:
+
+- per issued document: the CBS and IBS payable of each authorized NFS-e
+  (next step);
+- per month, from the Receita Federal files of the assisted assessment
+  (this step): the credits appropriated and the credits used to settle the
+  period's debits;
+- payments by the DARF bill (later step).
+
+2026 is the informational year of the reform: nothing before 2027-01 is
+posted. Only data of the **production** environment is posted; files of the
+restricted environment are shown but never reach the ledger.
+
+## Accounts
+
+Each company sets the ledger account of each role
+(`PUT /api/spaces/{spaceId}/companies/{companyId}/posting-accounts`,
+`{cnpj, accounts: {role: accountId}}`, workspace.configure). The listing
+suggests the account with the code of the Brazilian chart
+(see [CHART.md](CHART.md)). The monthly journals use:
+
+| Role | Suggested code |
+|---|---|
+| `cbs_credit_appropriated` | BR-1-1-3-02 CBS a recuperar (apropriado) |
+| `purchase_credit_recovery` | BR-5-4-03 (-) Recuperação de CBS/IBS sobre compras |
+| `cbs_payable` | BR-2-1-4-01 CBS a recolher |
+
+## Monthly journals
+
+Dated on the last day of the period, from the credit lines of the period:
+
+| Journal | Debit | Credit | Amount |
+|---|---|---|---|
+| Créditos apropriados | CBS credit appropriated | Recovery on purchases | sum of `apropriacao.apropriado` |
+| Créditos utilizados na compensação | CBS payable | CBS credit appropriated | sum of `apropriacao.utilizacao.utilizado` |
+
+`GET .../cbs/postings/{period}` shows the totals, the journals, the posting
+in force and `blocker` when nothing can be posted (`postings_need_production`,
+`period_not_posted`, `posting_accounts_missing`, `nothing_to_post`).
+`POST .../cbs/postings/{period}` (`{cnpj}`; workspace.configure plus the core's
+ledger.post and ledger.reverse) posts them through
+`FinanceApi::postModuleJournals`, all or nothing. Posting the same data again
+changes nothing. When a later file changed the period, posting again reverses
+the previous journals (`voidModuleJournals`, native reversal) and posts the
+new ones; `GET .../cbs/postings` lists both, the old one as `voided`.
+The core refuses journals in a closed fiscal period.

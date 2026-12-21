@@ -47,3 +47,4 @@ scheme).
 | CBS/IBS withheld as acquirer | BR-2-1-4-10 |
 | Refund requested | BR-1-1-3-09 |
 | Non-recoverable CBS/IBS | BR-5-4-01 |
+| Recovery of CBS/IBS on purchases | BR-5-4-03 |

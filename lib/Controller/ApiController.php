@@ -49,7 +49,7 @@ abstract class ApiController extends Controller {
 			'permission_denied', 'module_disabled' => Http::STATUS_FORBIDDEN,
 			'space_not_found', 'module_not_found', 'company_not_found', 'profile_not_found',
 			'associate_not_found', 'cbs_request_not_found' => Http::STATUS_NOT_FOUND,
-			'concurrent_change', 'associate_exists', 'cbs_request_open' => Http::STATUS_CONFLICT,
+			'concurrent_change', 'associate_exists', 'cbs_request_open', 'idempotency_conflict' => Http::STATUS_CONFLICT,
 			'cbs_daily_limit', 'rfb_rate_limited' => Http::STATUS_TOO_MANY_REQUESTS,
 			'rfb_unavailable', 'rfb_unauthorized', 'rfb_invalid_request',
 			'rfb_invalid_response', 'rfb_not_found', 'rfb_file_unavailable' => Http::STATUS_BAD_GATEWAY,

@@ -344,4 +344,79 @@ $t->check('CBS and IBS accounts exist after apply', $a, 'GET', $base . '/account
 		array_column($v['accounts'], 'code'))) === count(\OCA\LibreFinanceBrAccounting\Domain\BrazilianChart::taxRoles()));
 $again = $t->check('second preview creates nothing', $a, 'POST', $root . '/br-reforma-tributaria/preview', null, 200,
 	static fn (array $v): bool => $v['create'] === []);
+
+// Monthly CBS postings (mixed model): accounts per role, production data only, from 2027 on.
+$codes = [];
+foreach ($t->check('read chart with the Brazilian accounts', $a, 'GET', $base . '/accounts', null, 200)['accounts'] ?? [] as $row) {
+	$codes[(string)$row['code']] = (int)$row['id'];
+}
+$roles = \OCA\LibreFinanceBrAccounting\Domain\BrazilianChart::taxRoles();
+$postingAccounts = $base . '/companies/' . $company . '/posting-accounts';
+$t->checkModule('posting accounts list every role, none configured', $a, $app, 'GET', $postingAccounts, null, 200,
+	static fn (array $v): bool => array_column($v['accounts'], 'role') === array_keys($roles)
+		&& array_filter(array_column($v['accounts'], 'configured')) === []);
+$t->checkModule('viewer cannot set posting accounts', $b, $app, 'PUT', $postingAccounts,
+	['cnpj' => $taxId, 'accounts' => ['cbs_payable' => $codes[$roles['cbs_payable']]]], 403);
+$t->checkModule('unknown posting role refused', $a, $app, 'PUT', $postingAccounts,
+	['cnpj' => $taxId, 'accounts' => ['icms' => 1]], 422, static fn (array $v): bool => $v === ['error' => 'invalid_posting_role']);
+$used = array_flip(\OCA\LibreFinanceBrAccounting\Domain\Cbs\CbsMonthlyPosting::ROLES);
+$t->checkModule('set the posting accounts of the monthly CBS journals', $a, $app, 'PUT', $postingAccounts,
+	['cnpj' => $taxId, 'accounts' => array_map(static fn (string $code): int => $codes[$code], array_intersect_key($roles, $used))], 200,
+	static fn (array $v): bool => count(array_filter($v['accounts'], static fn (array $r): bool => $r['configured'])) === count($used)
+		&& in_array(['role' => 'cbs_payable', 'accountId' => $codes[$roles['cbs_payable']], 'configured' => true,
+			'suggestedCode' => $roles['cbs_payable']], $v['accounts'], true));
+$postings = $base . '/companies/' . $company . '/cbs/postings';
+$t->checkModule('restricted data is never posted', $a, $app, 'GET', $postings . '/2027-03', null, 200,
+	static fn (array $v): bool => $v['blocker'] === 'postings_need_production' && $v['journals'] === [] && $v['posted'] === null);
+$t->checkModule('posting refused in the restricted environment', $a, $app, 'POST', $postings . '/2027-03', ['cnpj' => $taxId], 422,
+	static fn (array $v): bool => $v === ['error' => 'postings_need_production']);
+
+$config = \OCP\Server::get(\OCP\IConfig::class);
+$config->setSystemValue(\OCA\LibreFinanceBrAccounting\AppInfo\Application::PRODUCTION_CONFIG_KEY, true);
+try {
+	$t->checkModule('switch the synthetic profile to production', $a, $app, 'PUT', $profile,
+		[...$valid, 'taxRegime' => 'lucro_real', 'cooperativeRegimeYear' => null, 'environment' => 'production'], 200,
+		static fn (array $v): bool => $v['environment'] === 'production');
+	$credit = static fn (string $key, float $appropriated, float $usedValue): array => ['origem' => 3, 'documento' => 1, 'chave' => $key,
+		'cbs' => ['apurado' => $appropriated, 'apropriacao' => ['apropriado' => $appropriated,
+			'utilizacao' => ['utilizado' => $usedValue, 'naoUtilizado' => ['saldoCredor' => $appropriated - $usedValue]]]]];
+	$file = static fn (array $periods): string => (string)json_encode(['ni' => substr($taxId, 0, 8), 'apuracao' => array_map(
+		static fn (string $pa, array $lines): array => ['pa' => $pa, 'creditos' => $lines], array_keys($periods), $periods)]);
+	$request = ['id' => 0, 'space_id' => $spaceId, 'company_id' => $company, 'environment' => 'production', 'kind' => 'creditos'];
+	$service->storeFile($request, $file(['12/2026' => [$credit('NFE-2026', 9.0, 9.0)],
+		'03/2027' => [$credit('NFE-1', 100.0, 40.0), $credit('NFE-2', 50.5, 0.0)]]));
+	$t->checkModule('informational year is not posted', $a, $app, 'GET', $postings . '/2026-12', null, 200,
+		static fn (array $v): bool => $v['blocker'] === 'period_not_posted' && $v['appropriated'] === 900);
+	$t->checkModule('preview of the monthly CBS journals', $a, $app, 'GET', $postings . '/2027-03', null, 200,
+		static fn (array $v): bool => $v['blocker'] === null && $v['appropriated'] === 15050 && $v['used'] === 4000
+			&& count($v['journals']) === 2 && $v['journals'][0]['date'] === '2027-03-31'
+			&& $v['journals'][1]['lines'] === [['accountId' => $codes[$roles['cbs_payable']], 'debitMinor' => 4000],
+				['accountId' => $codes[$roles['cbs_credit_appropriated']], 'creditMinor' => 4000]]
+			&& $v['posted'] === null && $v['upToDate'] === false);
+	$t->checkModule('viewer cannot post', $b, $app, 'POST', $postings . '/2027-03', ['cnpj' => $taxId], 403);
+	$t->checkModule('posting needs the company CNPJ', $a, $app, 'POST', $postings . '/2027-03', ['cnpj' => $otherTaxId], 422);
+	$posted = $t->checkModule('post the monthly CBS journals', $a, $app, 'POST', $postings . '/2027-03', ['cnpj' => $taxId], 200,
+		static fn (array $v): bool => $v['status'] === 'posted' && $v['journals'] === 2 && $v['amount'] === 19050 && $v['postedBy'] === $a);
+	$t->checkModule('same data posts nothing new', $a, $app, 'POST', $postings . '/2027-03', ['cnpj' => $taxId], 200,
+		static fn (array $v): bool => $v['id'] === ($posted['id'] ?? null));
+	$t->checkModule('preview shows the posting up to date', $a, $app, 'GET', $postings . '/2027-03', null, 200,
+		static fn (array $v): bool => $v['upToDate'] === true && $v['posted']['id'] === ($posted['id'] ?? null));
+	$service->storeFile($request, $file(['03/2027' => [$credit('NFE-1', 100.0, 100.0)]]));
+	$t->checkModule('changed file makes the posting out of date', $a, $app, 'GET', $postings . '/2027-03', null, 200,
+		static fn (array $v): bool => $v['upToDate'] === false && $v['used'] === 10000);
+	$replaced = $t->checkModule('posting again replaces the journals', $a, $app, 'POST', $postings . '/2027-03', ['cnpj' => $taxId], 200,
+		static fn (array $v): bool => $v['id'] !== ($posted['id'] ?? null) && $v['amount'] === 25050);
+	$t->checkModule('postings listed with the voided one', $a, $app, 'GET', $postings, null, 200,
+		static fn (array $v): bool => array_column($v['postings'], 'status') === ['posted', 'voided']
+			&& $v['postings'][1]['voidedAt'] !== null);
+	$q = \OCP\Server::get(\OCP\IDBConnection::class)->getQueryBuilder();
+	$q->select('reversal_journal_id')->from('lf_module_journals')
+		->where($q->expr()->eq('space_id', $q->createNamedParameter($spaceId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+		->andWhere($q->expr()->eq('module_id', $q->createNamedParameter($app)));
+	$ledger = $q->executeQuery()->fetchFirstColumn();
+	$t->record('ledger keeps the replaced journals reversed', count($ledger) === 4
+		&& count(array_filter($ledger, static fn ($id): bool => $id !== null)) === 2, 'ledger', $ledger);
+} finally {
+	$config->deleteSystemValue(\OCA\LibreFinanceBrAccounting\AppInfo\Application::PRODUCTION_CONFIG_KEY);
+}
 $t->finish();

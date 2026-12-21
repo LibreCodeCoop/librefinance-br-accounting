@@ -161,6 +161,57 @@ namespace OCA\LibreFinanceBrAccounting;
  *     items: list<LibreFinanceBrAccountingCbsItem>,
  *     truncated: bool,
  * }
+ *
+ * @psalm-type LibreFinanceBrAccountingPostingAccount = array{
+ *     role: string,
+ *     accountId: ?int,
+ *     configured: bool,
+ *     suggestedCode: string,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingPostingAccounts = array{
+ *     companyId: int,
+ *     accounts: list<LibreFinanceBrAccountingPostingAccount>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingPosting = array{
+ *     id: int,
+ *     kind: 'cbs_month',
+ *     period: string,
+ *     amount: int,
+ *     journals: int,
+ *     status: 'posted'|'voided',
+ *     postedBy: string,
+ *     postedAt: int,
+ *     voidedAt: ?int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingPostingList = array{
+ *     postings: list<LibreFinanceBrAccountingPosting>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingJournalLine = array{
+ *     accountId: int,
+ *     debitMinor?: int,
+ *     creditMinor?: int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingJournal = array{
+ *     date: string,
+ *     description: string,
+ *     reference: string,
+ *     lines: list<LibreFinanceBrAccountingJournalLine>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCbsPostingPreview = array{
+ *     period: string,
+ *     blocker: ?string,
+ *     appropriated: int,
+ *     used: int,
+ *     journals: list<LibreFinanceBrAccountingJournal>,
+ *     posted: ?LibreFinanceBrAccountingPosting,
+ *     upToDate: bool,
+ * }
  */
 final class ResponseDefinitions {
 }
