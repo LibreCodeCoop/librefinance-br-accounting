@@ -52,7 +52,7 @@ abstract class ApiController extends Controller {
 			'concurrent_change', 'associate_exists', 'cbs_request_open', 'idempotency_conflict' => Http::STATUS_CONFLICT,
 			'cbs_daily_limit', 'rfb_rate_limited' => Http::STATUS_TOO_MANY_REQUESTS,
 			'rfb_unavailable', 'rfb_unauthorized', 'rfb_invalid_request',
-			'rfb_invalid_response', 'rfb_not_found', 'rfb_file_unavailable' => Http::STATUS_BAD_GATEWAY,
+			'rfb_invalid_response', 'rfb_not_found', 'rfb_file_unavailable', 'fiscal_source_unavailable' => Http::STATUS_BAD_GATEWAY,
 			default => Http::STATUS_UNPROCESSABLE_ENTITY,
 		};
 	}

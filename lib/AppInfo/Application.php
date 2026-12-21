@@ -41,6 +41,8 @@ final class Application extends App implements IBootstrap {
 		$context->registerEventListener(RegisterAccountTemplatesEvent::class, CoreRegistrationListener::class);
 		$context->registerServiceAlias(HttpTransport::class, NextcloudHttpTransport::class);
 		$context->registerServiceAlias(TokenCache::class, NextcloudTokenCache::class);
+		$context->registerServiceAlias(\OCA\LibreFinanceBrAccounting\Service\FiscalDocumentReader::class,
+			\OCA\LibreFinanceBrAccounting\Service\CoreFiscalDocumentReader::class);
 	}
 
 	public function boot(IBootContext $context): void {

@@ -176,8 +176,9 @@ namespace OCA\LibreFinanceBrAccounting;
  *
  * @psalm-type LibreFinanceBrAccountingPosting = array{
  *     id: int,
- *     kind: 'cbs_month',
+ *     kind: 'cbs_month'|'nfse',
  *     period: string,
+ *     documentKey: ?string,
  *     amount: int,
  *     journals: int,
  *     status: 'posted'|'voided',
@@ -188,6 +189,14 @@ namespace OCA\LibreFinanceBrAccounting;
  *
  * @psalm-type LibreFinanceBrAccountingPostingList = array{
  *     postings: list<LibreFinanceBrAccountingPosting>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingDocumentSync = array{
+ *     period: string,
+ *     documents: int,
+ *     posted: int,
+ *     reversed: int,
+ *     unchanged: int,
  * }
  *
  * @psalm-type LibreFinanceBrAccountingJournalLine = array{

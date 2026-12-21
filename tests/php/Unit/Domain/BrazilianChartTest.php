@@ -40,7 +40,7 @@ final class BrazilianChartTest extends TestCase {
 			'cbs_payable' => 'liability', 'ibs_payable' => 'liability', 'acquirer_payable' => 'liability',
 			'cbs_credit_to_appropriate' => 'asset', 'cbs_credit_appropriated' => 'asset',
 			'ibs_credit_to_appropriate' => 'asset', 'ibs_credit_appropriated' => 'asset',
-			'refund_requested' => 'asset', 'non_recoverable' => 'expense', 'purchase_credit_recovery' => 'expense',
+			'refund_requested' => 'asset', 'non_recoverable' => 'expense', 'purchase_credit_recovery' => 'expense', 'sales_tax' => 'expense',
 		];
 		self::assertEqualsCanonicalizing(array_keys($expected), array_keys(BrazilianChart::taxRoles()));
 		foreach (BrazilianChart::taxRoles() as $role => $code) {
