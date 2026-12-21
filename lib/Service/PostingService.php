@@ -23,7 +23,7 @@ use OCP\IDBConnection;
  * Postings of the CBS and IBS in the core ledger (mixed model): the CBS and
  * IBS payable of each issued NFS-e (from the core's fiscal document source),
  * and the monthly journals of the appropriated and used credits, from the
- * files of the production environment only; both from FIRST_PERIOD on. The ledger accounts
+ * files of the production environment only; both from the start of the collection (CollectionStart) on. The ledger accounts
  * are configured per company and role; the Brazilian chart's codes are
  * suggested.
  *
@@ -49,6 +49,7 @@ final class PostingService {
 		private ProfileService $profiles,
 		private ITimeFactory $time,
 		private FiscalDocumentReader $documents,
+		private CollectionStart $start,
 	) {
 	}
 
@@ -170,7 +171,8 @@ final class PostingService {
 		if ((string)$profile['environment'] !== 'production') {
 			throw new DomainException('postings_need_production');
 		}
-		if (!CbsMonthlyPosting::postable($period)) {
+		$start = $this->start->period();
+		if (!CbsMonthlyPosting::postable($period, $start)) {
 			throw new DomainException('period_not_posted');
 		}
 		$accounts = $this->configured($spaceId, $companyId);
@@ -184,7 +186,7 @@ final class PostingService {
 				continue;
 			}
 			$seen[$key] = true;
-			$journal = DocumentPosting::journal($document, (string)$profile['cnpj'], $accounts);
+			$journal = DocumentPosting::journal($document, (string)$profile['cnpj'], $accounts, $start);
 			$current = $this->current($spaceId, $companyId, self::KIND_NFSE, $period, $key);
 			if ($journal === null) {
 				if ($current !== null) {
@@ -232,7 +234,7 @@ final class PostingService {
 		if ((string)$profile['environment'] !== 'production') {
 			return $blocked('postings_need_production');
 		}
-		if (!CbsMonthlyPosting::postable($period)) {
+		if (!CbsMonthlyPosting::postable($period, $this->start->period())) {
 			return $blocked('period_not_posted');
 		}
 		$accounts = $this->configured($spaceId, $companyId);

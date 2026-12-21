@@ -22,6 +22,7 @@ final class ObligationService {
 	public function __construct(
 		private FinanceApi $finance,
 		private ProfileService $profiles,
+		private CollectionStart $start,
 	) {
 	}
 
@@ -40,7 +41,7 @@ final class ObligationService {
 			'from' => $from,
 			'to' => $to,
 			'obligations' => ObligationCalendar::between((string)$profile['tax_regime'],
-				(bool)(int)$profile['cooperative'], $from, $to),
+				(bool)(int)$profile['cooperative'], $from, $to, $this->start->period()),
 		];
 	}
 }

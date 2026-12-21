@@ -80,6 +80,16 @@ final class ObligationCalendarTest extends TestCase {
 		self::assertSame(['2027-10'], array_column(array_values($balances), 'period'));
 	}
 
+	public function testCollectionStartLeavesOutEarlierCbsAndIbsDeadlines(): void {
+		$items = ObligationCalendar::between('lucro_real', false, '2027-02', '2027-06', '2027-03');
+		$reform = array_filter($items, static fn (array $o): bool => preg_match('/^(cbs|ibs)_/', $o['id']) === 1);
+		self::assertNotEmpty($reform);
+		self::assertSame([], array_values(array_filter($reform, static fn (array $o): bool => $o['period'] < '2027-03')));
+		self::assertContains('dctfweb', array_column($items, 'id'));
+		$legal = ObligationCalendar::between('lucro_real', false, '2027-02', '2027-02');
+		self::assertContains('cbs_estimate', array_column($legal, 'id'));
+	}
+
 	public function testOrderedByDueDate(): void {
 		$dates = array_column(ObligationCalendar::between('lucro_presumido', true, '2027-01', '2027-12'), 'dueDate');
 		$sorted = $dates;

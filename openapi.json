@@ -547,6 +547,135 @@
                     }
                 }
             },
+            "Darf": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "environment",
+                    "period",
+                    "partialAmount",
+                    "status",
+                    "errorCode",
+                    "generated",
+                    "message",
+                    "pixCode",
+                    "barcode",
+                    "pdfUrl",
+                    "dueDate",
+                    "principal",
+                    "fine",
+                    "interest",
+                    "total",
+                    "requestedBy",
+                    "requestedAt",
+                    "completedAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "environment": {
+                        "type": "string",
+                        "enum": [
+                            "restricted",
+                            "production"
+                        ]
+                    },
+                    "period": {
+                        "type": "string"
+                    },
+                    "partialAmount": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "processing",
+                            "completed",
+                            "error",
+                            "expired",
+                            "failed"
+                        ]
+                    },
+                    "errorCode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "generated": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "pixCode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "barcode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "pdfUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "principal": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "fine": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "interest": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "total": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "requestedBy": {
+                        "type": "string"
+                    },
+                    "requestedAt": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "completedAt": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    }
+                }
+            },
+            "DarfList": {
+                "type": "object",
+                "required": [
+                    "darfs"
+                ],
+                "properties": {
+                    "darfs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Darf"
+                        }
+                    }
+                }
+            },
             "Deleted": {
                 "type": "object",
                 "required": [
@@ -3086,6 +3215,453 @@
                 }
             }
         },
+        "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/cbs/darfs": {
+            "get": {
+                "operationId": "darf-list",
+                "summary": "CBS DARF requests of a company and the DARF generated",
+                "tags": [
+                    "darf"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The 50 newest, with the Pix code, bar code, PDF link, deadline and amounts in cents of each DARF generated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DarfList"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Module disabled for the workspace or the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace or module not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "darf-create",
+                "summary": "Ask the Receita Federal for the DARF of the company's CBS of a period",
+                "description": "The whole balance of the period, or part of it when amount is given. The DARF is read later, when the request is completed.",
+                "tags": [
+                    "darf"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "cnpj",
+                                    "period"
+                                ],
+                                "properties": {
+                                    "cnpj": {
+                                        "type": "string",
+                                        "description": "CNPJ of the company, 14 characters"
+                                    },
+                                    "period": {
+                                        "type": "string",
+                                        "description": "Assessment period (YYYY-MM)"
+                                    },
+                                    "amount": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Partial amount in cents; null for the whole balance"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Request accepted by the Receita, with its status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Darf"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Workspace configuration permission required or module disabled",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace, module, company or fiscal profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A DARF request of this period is still open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid period or amount, production period before the collection, missing credential, production not allowed, or CNPJ that is not the company's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The Receita refused for its limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The Receita refused or did not answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/cbs/darfs/{darfId}/refresh": {
+            "post": {
+                "operationId": "darf-refresh",
+                "summary": "Check an open DARF request now and read the DARF when completed",
+                "tags": [
+                    "darf"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "cnpj"
+                                ],
+                                "properties": {
+                                    "cnpj": {
+                                        "type": "string",
+                                        "description": "CNPJ of the company, 14 characters"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "darfId",
+                        "in": "path",
+                        "description": "DARF request identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "DARF request with its current status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Darf"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Workspace configuration permission required or module disabled",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace, module, company, fiscal profile or DARF request not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Missing credential, invalid file, or CNPJ that is not the company's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The Receita refused for its limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The Receita refused or did not answer; the request stays open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/obligations": {
             "get": {
                 "operationId": "obligation-index",
@@ -3701,7 +4277,7 @@
             "post": {
                 "operationId": "posting-post",
                 "summary": "Post the monthly CBS journals of a period in the ledger",
-                "description": "The credits appropriated and used in the period, from the files of the production environment, from 2027 on. Posting the same data again changes nothing; changed data reverses the previous journals and posts new ones.",
+                "description": "The credits appropriated and used in the period, from the files of the production environment, from the start of the collection on. Posting the same data again changes nothing; changed data reverses the previous journals and posts new ones.",
                 "tags": [
                     "posting"
                 ],
@@ -3840,7 +4416,7 @@
                         }
                     },
                     "422": {
-                        "description": "Restricted environment, period before 2027, accounts missing, nothing to post, closed fiscal period or invalid account",
+                        "description": "Restricted environment, period before the collection, accounts missing, nothing to post, closed fiscal period or invalid account",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3911,7 +4487,7 @@
                     {
                         "name": "period",
                         "in": "path",
-                        "description": "Competence period (YYYY-MM), from 2027-01",
+                        "description": "Competence period (YYYY-MM), from the start of the collection (2027-03 by default)",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -3995,7 +4571,7 @@
                         }
                     },
                     "422": {
-                        "description": "Restricted environment, period before 2027, accounts missing, NFS-e app or core version missing, closed fiscal period",
+                        "description": "Restricted environment, period before the collection, accounts missing, NFS-e app or core version missing, closed fiscal period",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4299,6 +4875,10 @@
         {
             "name": "cbs",
             "description": "CBS assisted assessment of a company: requests to the Receita Federal, their status, and the balances per assessment period received so far."
+        },
+        {
+            "name": "darf",
+            "description": "DARF of the company's own CBS (PCONT), generated by the Receita Federal."
         },
         {
             "name": "page",

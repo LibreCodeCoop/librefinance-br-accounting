@@ -253,6 +253,44 @@ $t->checkModule('CBS requests listed with their status', $a, $app, 'GET', $cbs .
 	static fn (array $v): bool => array_column($v['requests'], 'status') === ['failed', 'expired', 'pending', 'error', 'completed', 'completed']
 		&& $v['requests'][0]['errorCode'] === 'rfb_rate_limited'
 		&& !str_contains((string)json_encode($v), 'synthetic-token') && !str_contains((string)json_encode($v), $secret));
+
+// CBS DARF (PCONT), in process against the same fake transport.
+$darfs = $cbs . '/darfs';
+$t->checkModule('no DARF yet', $a, $app, 'GET', $darfs, null, 200, static fn (array $v): bool => $v === ['darfs' => []]);
+$t->checkModule('viewer cannot ask for a DARF', $b, $app, 'POST', $darfs, ['cnpj' => $taxId, 'period' => '2027-01'], 403);
+$t->checkModule('DARF needs a valid period', $a, $app, 'POST', $darfs, ['cnpj' => $taxId, 'period' => '2027-13'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_month']);
+$t->checkModule('DARF partial amount must be positive', $a, $app, 'POST', $darfs, ['cnpj' => $taxId, 'period' => '2027-01', 'amount' => 0], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_amount']);
+$darfService = new \OCA\LibreFinanceBrAccounting\Service\DarfService(\OCP\Server::get(\OCP\IDBConnection::class),
+	\OCP\Server::get(FinanceApi::class), \OCP\Server::get(ProfileService::class), \OCP\Server::get(CredentialService::class),
+	new CbsApiClient($fake, $tokens), \OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class),
+	\OCP\Server::get(\Psr\Log\LoggerInterface::class), \OCP\Server::get(\OCA\LibreFinanceBrAccounting\Service\CollectionStart::class));
+$fake->calls = [];
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-DARF-1","tEASegundos":10}']];
+$darf = $darfService->request($spaceId, $company, $taxId, '2027-01', null, $a);
+$t->record('DARF asked for the whole balance of the period', $darf['status'] === 'pending' && $darf['partialAmount'] === null
+	&& ($fake->calls[0] ?? null) === ['POST', 'https://api.receitafederal.gov.br/prr-apuracao-cbs/v2/pcont/' . substr($taxId, 0, 8)], 'darf', $darf);
+$t->record('one open DARF request per period', $attempt(fn () => $darfService->request($spaceId, $company, $taxId, '2027-01', 100, $a))
+	=== 'darf_request_open', 'open');
+$fake->answers = [[200, '{"situacao":"CONCLUIDA"}'], [200, '{"urlAssinada":"https://signed.example/darf"}'],
+	[200, (string)json_encode(['tiqueteSolicitacao' => 'SYN-DARF-1', 'cdRetorno' => 'DARF_GERADO',
+		'darf' => ['chavePIX' => '00020126SYNTHETICPIX', 'codigoBarras' => str_repeat('8', 48), 'linkDarfPDF' => 'https://signed.example/darf.pdf'],
+		'informacoesPagamento' => ['dataMaximaPagamento' => '2027-02-25', 'valorDarfPrincipal' => 123.5, 'valorDarfMulta' => 0,
+			'valorDarfJuros' => 0, 'valorDarfTotal' => 123.5]])]];
+$darfService->refreshOpen();
+$t->checkModule('generated DARF listed with Pix, bar code and amounts', $a, $app, 'GET', $darfs, null, 200,
+	static fn (array $v): bool => count($v['darfs']) === 1 && $v['darfs'][0]['status'] === 'completed' && $v['darfs'][0]['generated'] === true
+		&& $v['darfs'][0]['pixCode'] === '00020126SYNTHETICPIX' && $v['darfs'][0]['total'] === 12350 && $v['darfs'][0]['dueDate'] === '2027-02-25'
+		&& !str_contains((string)json_encode($v), $secret));
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-DARF-2"}'], [200, '{"situacao":"CONCLUIDA"}'],
+	[200, '{"urlAssinada":"https://signed.example/darf2"}'], [200, '{"cdRetorno":"DADOS_DE_ENTRADA_INVALIDOS","mensagem":"Sem saldo devedor"}']];
+$partial = $darfService->request($spaceId, $company, $taxId, '2027-01', 5000, $a);
+$refused = $darfService->refresh($spaceId, $company, $taxId, $partial['id']);
+$t->record('refused DARF keeps the reason', $refused['generated'] === false && $refused['errorCode'] === 'DADOS_DE_ENTRADA_INVALIDOS'
+	&& $refused['message'] === 'Sem saldo devedor' && $refused['partialAmount'] === 5000, 'refused', $refused);
+$t->checkModule('unknown DARF request', $a, $app, 'POST', $darfs . '/999999999/refresh', ['cnpj' => $taxId], 404,
+	static fn (array $v): bool => $v === ['error' => 'darf_not_found']);
 $t->checkModule('delete the CBS credential', $a, $app, 'DELETE', $rfb . '?cnpj=' . $taxId, null, 200);
 
 // Obligations calendar from the stored profile (lucro_real cooperative at this point).
@@ -264,6 +302,10 @@ $t->checkModule('calendar of the company', $a, $app, 'GET', $calendar . '?from=2
 		&& in_array('cooperative_regime_option', array_column($v['obligations'], 'id'), true)
 		&& !in_array('irpj_csll_presumido', array_column($v['obligations'], 'id'), true));
 $t->checkModule('viewer reads the calendar', $b, $app, 'GET', $calendar . '?from=2026-10&to=2026-10', null, 200);
+$t->checkModule('no CBS/IBS deadline of a period before the collection', $a, $app, 'GET', $calendar . '?from=2027-02&to=2027-05', null, 200,
+	static fn (array $v): bool => array_filter($v['obligations'], static fn (array $o): bool
+		=> preg_match('/^(cbs|ibs)_/', $o['id']) === 1 && $o['period'] < '2027-03') === []
+		&& in_array('cbs_estimate', array_column($v['obligations'], 'id'), true));
 $t->checkModule('calendar range limited', $a, $app, 'GET', $calendar . '?from=2026-01&to=2028-01', null, 422,
 	static fn (array $v): bool => $v === ['error' => 'range_too_long']);
 $t->checkModule('calendar needs a fiscal profile', $a, $app, 'GET',
@@ -387,6 +429,21 @@ try {
 		'03/2027' => [$credit('NFE-1', 100.0, 40.0), $credit('NFE-2', 50.5, 0.0)]]));
 	$t->checkModule('informational year is not posted', $a, $app, 'GET', $postings . '/2026-12', null, 200,
 		static fn (array $v): bool => $v['blocker'] === 'period_not_posted' && $v['appropriated'] === 900);
+	$t->checkModule('months before the collection (March 2027) are not posted', $a, $app, 'GET', $postings . '/2027-02', null, 200,
+		static fn (array $v): bool => $v['blocker'] === 'period_not_posted');
+	$t->record('no DARF before the collection in production', $attempt(fn () => $darfService->request($spaceId, $company, $taxId,
+		'2027-02', null, $a)) === 'before_collection_start', 'darf');
+	$appConfig = \OCP\Server::get(\OCP\IAppConfig::class);
+	$collection = \OCP\Server::get(\OCA\LibreFinanceBrAccounting\Service\CollectionStart::class);
+	try {
+		$appConfig->setValueString('librefinance_br_accounting', 'collection_start', 'March');
+		$t->record('invalid collection start falls back to March 2027', $collection->period() === '2027-03', 'default');
+		$appConfig->setValueString('librefinance_br_accounting', 'collection_start', '2027-01');
+		$t->checkModule('the collection start is an app setting', $a, $app, 'GET', $postings . '/2027-02', null, 200,
+			static fn (array $v): bool => $v['blocker'] === 'nothing_to_post');
+	} finally {
+		$appConfig->deleteKey('librefinance_br_accounting', 'collection_start');
+	}
 	$t->checkModule('preview of the monthly CBS journals', $a, $app, 'GET', $postings . '/2027-03', null, 200,
 		static fn (array $v): bool => $v['blocker'] === null && $v['appropriated'] === 15050 && $v['used'] === 4000
 			&& count($v['journals']) === 2 && $v['journals'][0]['date'] === '2027-03-31'
@@ -439,7 +496,8 @@ try {
 		'amountMinor' => $amount, 'rate' => null, 'withheld' => $withheld, 'situation' => null, 'classification' => null];
 	$postingService = new \OCA\LibreFinanceBrAccounting\Service\PostingService(\OCP\Server::get(\OCP\IDBConnection::class),
 		\OCP\Server::get(FinanceApi::class), \OCP\Server::get(ProfileService::class),
-		\OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class), $reader);
+		\OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class), $reader,
+		\OCP\Server::get(\OCA\LibreFinanceBrAccounting\Service\CollectionStart::class));
 	$sync = fn (): array => $postingService->syncDocuments($spaceId, $company, $taxId, '2027-03', $a);
 	$reader->documents = [
 		$nfse('SYN-NFSE-001', 'authorized', $taxId, [$tax('ISS', 5000), $tax('CBS', 900), $tax('IBS_UF', 100), $tax('IBS_MUN', 0)]),
