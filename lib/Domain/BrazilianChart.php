@@ -18,7 +18,7 @@ namespace OCA\LibreFinanceBrAccounting\Domain;
  */
 final class BrazilianChart {
 	public const ID = 'br-reforma-tributaria';
-	public const VERSION = 1;
+	public const VERSION = 2;
 
 	/** @return list<array{code: string, name: string, class: string, kind: string, parent: ?string}> */
 	public static function accounts(): array {
@@ -108,6 +108,7 @@ final class BrazilianChart {
 		$group('BR-5-4', 'Despesas tributárias', 'expense', 'BR-5');
 		$add('BR-5-4-01', 'CBS/IBS não recuperáveis', 'expense', 'BR-5-4');
 		$add('BR-5-4-02', 'Taxas e contribuições', 'expense', 'BR-5-4');
+		$add('BR-5-4-03', '(-) Recuperação de CBS/IBS sobre compras', 'expense', 'BR-5-4');
 		$group('BR-5-5', 'Despesas financeiras', 'expense', 'BR-5');
 		$add('BR-5-5-01', 'Tarifas bancárias', 'expense', 'BR-5-5');
 		$add('BR-5-5-02', 'Juros e multas', 'expense', 'BR-5-5');
@@ -134,6 +135,7 @@ final class BrazilianChart {
 			'acquirer_payable' => 'BR-2-1-4-10',
 			'refund_requested' => 'BR-1-1-3-09',
 			'non_recoverable' => 'BR-5-4-01',
+			'purchase_credit_recovery' => 'BR-5-4-03',
 		];
 	}
 }
