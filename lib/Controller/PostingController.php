@@ -26,6 +26,7 @@ use OCP\IUserSession;
  * @psalm-import-type LibreFinanceBrAccountingPosting from ResponseDefinitions
  * @psalm-import-type LibreFinanceBrAccountingPostingList from ResponseDefinitions
  * @psalm-import-type LibreFinanceBrAccountingCbsPostingPreview from ResponseDefinitions
+ * @psalm-import-type LibreFinanceBrAccountingDocumentSync from ResponseDefinitions
  */
 final class PostingController extends ApiController {
 	public function __construct(
@@ -144,5 +145,35 @@ final class PostingController extends ApiController {
 	#[FrontpageRoute(verb: 'POST', url: '/api/spaces/{spaceId}/companies/{companyId}/cbs/postings/{period}')]
 	public function post(int $spaceId, int $companyId, string $period, string $cnpj): JSONResponse {
 		return $this->respond(fn (string $uid): array => $this->postings->post($spaceId, $companyId, $cnpj, $period, $uid));
+	}
+
+	/**
+	 * Post the CBS and IBS of the NFS-e issued in a period
+	 *
+	 * Reads the authorized NFS-e of the company (production environment)
+	 * with competence in the period, posts the CBS and IBS payable of each
+	 * one (Dr CBS e IBS sobre serviços, Cr CBS a recolher, Cr IBS a
+	 * recolher) and reverses the posting of each note cancelled or replaced
+	 * since. Running it again changes only what changed.
+	 *
+	 * @param int $spaceId Workspace identifier
+	 * @param int $companyId Company identifier in the workspace
+	 * @param string $period Competence period (YYYY-MM), from 2027-01
+	 * @param string $cnpj CNPJ of the company, 14 characters
+	 * @return JSONResponse<Http::STATUS_OK, LibreFinanceBrAccountingDocumentSync, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_UNPROCESSABLE_ENTITY|Http::STATUS_BAD_GATEWAY, LibreFinanceBrAccountingError, array{}>
+	 *
+	 * 200: Counts of the documents read, posted, reversed and unchanged
+	 * 401: Authentication required
+	 * 403: Ledger or reports permission required, or module disabled
+	 * 404: Workspace, module, company or fiscal profile not found
+	 * 409: Concurrent change
+	 * 422: Restricted environment, period before 2027, accounts missing, NFS-e app or core version missing, closed fiscal period
+	 * 502: The NFS-e source failed
+	 */
+	#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/api/spaces/{spaceId}/companies/{companyId}/nfse-postings/{period}')]
+	public function syncDocuments(int $spaceId, int $companyId, string $period, string $cnpj): JSONResponse {
+		return $this->respond(fn (string $uid): array => $this->postings->syncDocuments($spaceId, $companyId, $cnpj, $period, $uid));
 	}
 }

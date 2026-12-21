@@ -38,12 +38,12 @@ government service.
   payments, followed by a background job, and the balances per assessment period. See
   [docs/CBS.md](docs/CBS.md).
 
-- Monthly CBS postings in the ledger (credits appropriated and used, production data, from
-  2027), with the ledger account of each role set per company. See [docs/POSTINGS.md](docs/POSTINGS.md).
+- CBS and IBS postings in the ledger: the payable of each issued NFS-e and, per month, the
+  credits appropriated and used (production data, from 2027), with the ledger account of each
+  role set per company. See [docs/POSTINGS.md](docs/POSTINGS.md).
 
 The setup wizard and the deadlines screen are in the LibreFinance core. The IBS assessment,
-postings per issued document, the DARF, SPED and EFD-Reinf come next (see the issues of this
-repository).
+the DARF, SPED and EFD-Reinf come next (see the issues of this repository).
 
 ## Production environment
 

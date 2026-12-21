@@ -12,6 +12,7 @@ use OCA\LibreFinance\PublicAPI\FinanceApi;
 use OCA\LibreFinanceBrAccounting\AppInfo\Application;
 use OCA\LibreFinanceBrAccounting\Domain\BrazilianChart;
 use OCA\LibreFinanceBrAccounting\Domain\Cbs\CbsMonthlyPosting;
+use OCA\LibreFinanceBrAccounting\Domain\Cbs\DocumentPosting;
 use OCA\LibreFinanceBrAccounting\ResponseDefinitions;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception as DbException;
@@ -19,9 +20,10 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /**
- * Postings of the CBS assessment in the core ledger (mixed model): the
- * monthly journals of the appropriated and used credits, from the files of
- * the production environment only, from FIRST_PERIOD on. The ledger accounts
+ * Postings of the CBS and IBS in the core ledger (mixed model): the CBS and
+ * IBS payable of each issued NFS-e (from the core's fiscal document source),
+ * and the monthly journals of the appropriated and used credits, from the
+ * files of the production environment only; both from FIRST_PERIOD on. The ledger accounts
  * are configured per company and role; the Brazilian chart's codes are
  * suggested.
  *
@@ -32,11 +34,13 @@ use OCP\IDBConnection;
  * @psalm-import-type LibreFinanceBrAccountingCbsPostingPreview from ResponseDefinitions
  * @psalm-import-type LibreFinanceBrAccountingPosting from ResponseDefinitions
  * @psalm-import-type LibreFinanceBrAccountingPostingList from ResponseDefinitions
+ * @psalm-import-type LibreFinanceBrAccountingDocumentSync from ResponseDefinitions
  */
 final class PostingService {
 	public const ACCOUNTS = 'lfba_posting_accounts';
 	public const POSTINGS = 'lfba_postings';
 	public const KIND_CBS_MONTH = 'cbs_month';
+	public const KIND_NFSE = 'nfse';
 	private const LIST_LIMIT = 50;
 
 	public function __construct(
@@ -44,6 +48,7 @@ final class PostingService {
 		private FinanceApi $finance,
 		private ProfileService $profiles,
 		private ITimeFactory $time,
+		private FiscalDocumentReader $documents,
 	) {
 	}
 
@@ -116,7 +121,7 @@ final class PostingService {
 		CbsMonthlyPosting::period($period);
 		$profile = $this->profiles->row($spaceId, $companyId) ?? throw new DomainException('profile_not_found');
 		$plan = $this->plan($spaceId, $companyId, $profile, $period);
-		$current = $this->current($spaceId, $companyId, $period);
+		$current = $this->current($spaceId, $companyId, self::KIND_CBS_MONTH, $period, null);
 		return [
 			'period' => $period,
 			'blocker' => $plan['blocker'],
@@ -144,23 +149,66 @@ final class PostingService {
 		if ($plan['blocker'] !== null) {
 			throw new DomainException($plan['blocker']);
 		}
-		$hash = (string)$plan['hash'];
-		$current = $this->current($spaceId, $companyId, $period);
-		if ($current !== null && (string)$current['payload_hash'] === $hash) {
-			return self::view($current);
+		$current = $this->current($spaceId, $companyId, self::KIND_CBS_MONTH, $period, null);
+		$amount = $plan['totals']['appropriated'] + $plan['totals']['used'];
+		return self::view($this->replace($spaceId, $companyId, self::KIND_CBS_MONTH, $period, null, $current,
+			$plan['journals'], $amount, $uid));
+	}
+
+	/**
+	 * Post the CBS and IBS of every NFS-e the company issued with competence
+	 * in the period, and reverse the posting of each one cancelled or replaced
+	 * since (manager). Converges: running it again changes only what changed.
+	 *
+	 * @return LibreFinanceBrAccountingDocumentSync
+	 * @throws DomainException invalid_month, profile_not_found, postings_need_production,
+	 *         period_not_posted, posting_accounts_missing, the source's and the core's
+	 */
+	public function syncDocuments(int $spaceId, int $companyId, string $cnpj, string $period, string $uid): array {
+		CbsMonthlyPosting::period($period);
+		$profile = $this->profiles->requireConfigurable($spaceId, $companyId, $cnpj);
+		if ((string)$profile['environment'] !== 'production') {
+			throw new DomainException('postings_need_production');
 		}
-		if ($current !== null) {
-			$this->finance->voidModuleJournals($spaceId, Application::APP_ID, (string)$current['idem_key'],
-				'Substituído pelos dados atuais da apuração assistida');
-			$this->setVoided((int)$current['id']);
+		if (!CbsMonthlyPosting::postable($period)) {
+			throw new DomainException('period_not_posted');
 		}
-		// The sequence keeps a key from coming back after its journals were voided
-		// (the same data posted again after a correction posts anew).
-		$key = 'cbs-month-' . $companyId . '-' . $period . '-' . ($this->postings($spaceId, $companyId, $period) + 1)
-			. '-' . substr($hash, 0, 12);
-		$this->finance->postModuleJournals($spaceId, Application::APP_ID, $key, $plan['journals']);
-		$row = $this->insertPosting($spaceId, $companyId, $period, $key, $hash, $plan['totals'], count($plan['journals']), $uid);
-		return self::view($row);
+		$accounts = $this->configured($spaceId, $companyId);
+		$documents = $this->documents->documents($spaceId, FiscalDocumentReader::NFSE_SOURCE,
+			$period . '-01', CbsMonthlyPosting::lastDay($period));
+		$result = ['period' => $period, 'documents' => count($documents), 'posted' => 0, 'reversed' => 0, 'unchanged' => 0];
+		$seen = [];
+		foreach ($documents as $document) {
+			$key = (string)($document['key'] ?? '');
+			if ($key === '' || isset($seen[$key])) {
+				continue;
+			}
+			$seen[$key] = true;
+			$journal = DocumentPosting::journal($document, (string)$profile['cnpj'], $accounts);
+			$current = $this->current($spaceId, $companyId, self::KIND_NFSE, $period, $key);
+			if ($journal === null) {
+				if ($current !== null) {
+					$this->voidPosting($spaceId, $current, 'NFS-e cancelada ou substituída');
+					$result['reversed']++;
+				}
+				continue;
+			}
+			if ($current !== null && (string)$current['payload_hash'] === CbsMonthlyPosting::hash([$journal])) {
+				$result['unchanged']++;
+				continue;
+			}
+			$amount = $journal['lines'][0]['debitMinor'] ?? 0;
+			$this->replace($spaceId, $companyId, self::KIND_NFSE, $period, $key, $current, [$journal], $amount, $uid);
+			$result['posted']++;
+		}
+		// A document of the period the source no longer returns (moved to another competence) is reversed too.
+		foreach ($this->openDocumentPostings($spaceId, $companyId, $period) as $row) {
+			if (!isset($seen[(string)$row['document_key']])) {
+				$this->voidPosting($spaceId, $row, 'NFS-e fora da competência');
+				$result['reversed']++;
+			}
+		}
+		return $result;
 	}
 
 	/** @return LibreFinanceBrAccountingPostingList */
@@ -268,55 +316,95 @@ final class PostingService {
 		])->executeStatement();
 	}
 
-	/** @return array<string, mixed>|null the posting in force for the period */
-	private function current(int $spaceId, int $companyId, string $period): ?array {
+	/**
+	 * Post the journals unless the posting in force has the same data; a
+	 * posting of other data is reversed first.
+	 *
+	 * @param array<string, mixed>|null $current
+	 * @param list<array<string, mixed>> $journals
+	 * @return array<string, mixed> the posting row in force
+	 */
+	private function replace(int $spaceId, int $companyId, string $kind, string $period, ?string $documentKey,
+		?array $current, array $journals, int $amount, string $uid): array {
+		$hash = CbsMonthlyPosting::hash($journals);
+		if ($current !== null && (string)$current['payload_hash'] === $hash) {
+			return $current;
+		}
+		if ($current !== null) {
+			$this->voidPosting($spaceId, $current, 'Substituído pelos dados atuais');
+		}
+		// The sequence keeps a key from coming back after its journals were voided
+		// (the same data posted again after a correction posts anew).
+		$subject = $documentKey === null ? $period : substr(hash('sha256', $documentKey), 0, 24);
+		$key = ($kind === self::KIND_NFSE ? 'nfse-' : 'cbs-month-') . $companyId . '-' . $subject . '-'
+			. ($this->postings($spaceId, $companyId, $kind, $period, $documentKey) + 1) . '-' . substr($hash, 0, 12);
+		$this->finance->postModuleJournals($spaceId, Application::APP_ID, $key, $journals);
+		return $this->insertPosting($spaceId, $companyId, $kind, $period, $documentKey, $key, $hash, $amount, count($journals), $uid);
+	}
+
+	/** @param array<string, mixed> $row */
+	private function voidPosting(int $spaceId, array $row, string $reason): void {
+		$this->finance->voidModuleJournals($spaceId, Application::APP_ID, (string)$row['idem_key'], $reason);
 		$q = $this->db->getQueryBuilder();
-		$q->select('*')->from(self::POSTINGS)
+		$q->update(self::POSTINGS)
+			->set('status', $q->createNamedParameter('voided'))
+			->set('voided_at', $q->createNamedParameter($this->time->getTime(), IQueryBuilder::PARAM_INT))
+			->where($q->expr()->eq('id', $q->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	private function scope(IQueryBuilder $q, int $spaceId, int $companyId, string $kind, string $period, ?string $documentKey): void {
+		$q->from(self::POSTINGS)
 			->where($q->expr()->eq('space_id', $q->createNamedParameter($spaceId, IQueryBuilder::PARAM_INT)))
 			->andWhere($q->expr()->eq('company_id', $q->createNamedParameter($companyId, IQueryBuilder::PARAM_INT)))
-			->andWhere($q->expr()->eq('kind', $q->createNamedParameter(self::KIND_CBS_MONTH)))
-			->andWhere($q->expr()->eq('period', $q->createNamedParameter($period)))
-			->andWhere($q->expr()->eq('status', $q->createNamedParameter('posted')))
+			->andWhere($q->expr()->eq('kind', $q->createNamedParameter($kind)))
+			->andWhere($q->expr()->eq('period', $q->createNamedParameter($period)));
+		if ($documentKey !== null) {
+			$q->andWhere($q->expr()->eq('document_key', $q->createNamedParameter($documentKey)));
+		}
+	}
+
+	/** @return array<string, mixed>|null the posting in force for the period, or for the document */
+	private function current(int $spaceId, int $companyId, string $kind, string $period, ?string $documentKey): ?array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('*');
+		$this->scope($q, $spaceId, $companyId, $kind, $period, $documentKey);
+		$q->andWhere($q->expr()->eq('status', $q->createNamedParameter('posted')))
 			->orderBy('id', 'DESC')->setMaxResults(1);
 		$row = $q->executeQuery()->fetchAssociative();
 		return $row === false ? null : $row;
 	}
 
-	private function postings(int $spaceId, int $companyId, string $period): int {
+	/** @return list<array<string, mixed>> document postings in force for the period */
+	private function openDocumentPostings(int $spaceId, int $companyId, string $period): array {
 		$q = $this->db->getQueryBuilder();
-		$q->select($q->func()->count('*'))->from(self::POSTINGS)
-			->where($q->expr()->eq('space_id', $q->createNamedParameter($spaceId, IQueryBuilder::PARAM_INT)))
-			->andWhere($q->expr()->eq('company_id', $q->createNamedParameter($companyId, IQueryBuilder::PARAM_INT)))
-			->andWhere($q->expr()->eq('kind', $q->createNamedParameter(self::KIND_CBS_MONTH)))
-			->andWhere($q->expr()->eq('period', $q->createNamedParameter($period)));
+		$q->select('*');
+		$this->scope($q, $spaceId, $companyId, self::KIND_NFSE, $period, null);
+		$q->andWhere($q->expr()->eq('status', $q->createNamedParameter('posted')))->orderBy('id', 'ASC');
+		return $q->executeQuery()->fetchAllAssociative();
+	}
+
+	private function postings(int $spaceId, int $companyId, string $kind, string $period, ?string $documentKey): int {
+		$q = $this->db->getQueryBuilder();
+		$q->select($q->func()->count('*'));
+		$this->scope($q, $spaceId, $companyId, $kind, $period, $documentKey);
 		return (int)$q->executeQuery()->fetchOne();
 	}
 
-	private function setVoided(int $id): void {
-		$q = $this->db->getQueryBuilder();
-		$q->update(self::POSTINGS)
-			->set('status', $q->createNamedParameter('voided'))
-			->set('voided_at', $q->createNamedParameter($this->time->getTime(), IQueryBuilder::PARAM_INT))
-			->where($q->expr()->eq('id', $q->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
-	}
-
-	/**
-	 * @param array{appropriated: int, used: int} $totals
-	 * @return array<string, mixed>
-	 */
-	private function insertPosting(int $spaceId, int $companyId, string $period, string $key, string $hash,
-		array $totals, int $journals, string $uid): array {
+	/** @return array<string, mixed> */
+	private function insertPosting(int $spaceId, int $companyId, string $kind, string $period, ?string $documentKey,
+		string $key, string $hash, int $amount, int $journals, string $uid): array {
 		$q = $this->db->getQueryBuilder();
 		try {
 			$q->insert(self::POSTINGS)->values([
 				'space_id' => $q->createNamedParameter($spaceId, IQueryBuilder::PARAM_INT),
 				'company_id' => $q->createNamedParameter($companyId, IQueryBuilder::PARAM_INT),
-				'kind' => $q->createNamedParameter(self::KIND_CBS_MONTH),
+				'kind' => $q->createNamedParameter($kind),
 				'period' => $q->createNamedParameter($period),
+				'document_key' => $q->createNamedParameter($documentKey, $documentKey === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
 				'idem_key' => $q->createNamedParameter($key),
 				'payload_hash' => $q->createNamedParameter($hash),
-				'amount' => $q->createNamedParameter($totals['appropriated'] + $totals['used'], IQueryBuilder::PARAM_INT),
+				'amount' => $q->createNamedParameter($amount, IQueryBuilder::PARAM_INT),
 				'journals' => $q->createNamedParameter($journals, IQueryBuilder::PARAM_INT),
 				'status' => $q->createNamedParameter('posted'),
 				'posted_by' => $q->createNamedParameter($uid),
@@ -344,8 +432,9 @@ final class PostingService {
 	private static function view(array $row): array {
 		return [
 			'id' => (int)$row['id'],
-			'kind' => 'cbs_month',
+			'kind' => (string)$row['kind'] === self::KIND_NFSE ? self::KIND_NFSE : self::KIND_CBS_MONTH,
 			'period' => (string)$row['period'],
+			'documentKey' => $row['document_key'] === null ? null : (string)$row['document_key'],
 			'amount' => (int)$row['amount'],
 			'journals' => (int)$row['journals'],
 			'status' => (string)$row['status'] === 'voided' ? 'voided' : 'posted',

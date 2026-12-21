@@ -416,6 +416,60 @@ try {
 	$ledger = $q->executeQuery()->fetchFirstColumn();
 	$t->record('ledger keeps the replaced journals reversed', count($ledger) === 4
 		&& count(array_filter($ledger, static fn ($id): bool => $id !== null)) === 2, 'ledger', $ledger);
+
+	// CBS and IBS of each issued NFS-e. The NFS-e app is not installed here: the core path fails
+	// closed, and the flow runs in process with a synthetic document source.
+	$t->checkModule('set the posting accounts of the NFS-e journals', $a, $app, 'PUT', $postingAccounts,
+		['cnpj' => $taxId, 'accounts' => ['sales_tax' => $codes[$roles['sales_tax']], 'ibs_payable' => $codes[$roles['ibs_payable']]]], 200);
+	$core = new \OCA\LibreFinanceBrAccounting\Service\CoreFiscalDocumentReader(\OCP\Server::get(FinanceApi::class));
+	$t->record('without the NFS-e source the read fails closed', in_array($attempt(fn () => $core->documents($spaceId,
+		'nfse.national', '2027-03-01', '2027-03-31')), ['fiscal_source_not_found', 'core_upgrade_required'], true), 'source');
+	$reader = new class implements \OCA\LibreFinanceBrAccounting\Service\FiscalDocumentReader {
+		/** @var list<array<string, mixed>> */
+		public array $documents = [];
+		public function documents(int $spaceId, string $sourceId, string $from, string $to): array {
+			return $sourceId === self::NFSE_SOURCE ? $this->documents : [];
+		}
+	};
+	$nfse = static fn (string $key, string $status, string $issuer, array $taxes): array => ['key' => $key, 'model' => 'nfse',
+		'direction' => 'outbound', 'status' => $status, 'number' => substr($key, -3), 'issuedAt' => 1805000000,
+		'competence' => '2027-03-10', 'issuerTaxId' => $issuer, 'counterpartyTaxId' => null, 'totalMinor' => 100000,
+		'currency' => 'BRL', 'invoiceId' => null, 'taxes' => $taxes];
+	$tax = static fn (string $name, int $amount, bool $withheld = false): array => ['tax' => $name, 'baseMinor' => 100000,
+		'amountMinor' => $amount, 'rate' => null, 'withheld' => $withheld, 'situation' => null, 'classification' => null];
+	$postingService = new \OCA\LibreFinanceBrAccounting\Service\PostingService(\OCP\Server::get(\OCP\IDBConnection::class),
+		\OCP\Server::get(FinanceApi::class), \OCP\Server::get(ProfileService::class),
+		\OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class), $reader);
+	$sync = fn (): array => $postingService->syncDocuments($spaceId, $company, $taxId, '2027-03', $a);
+	$reader->documents = [
+		$nfse('SYN-NFSE-001', 'authorized', $taxId, [$tax('ISS', 5000), $tax('CBS', 900), $tax('IBS_UF', 100), $tax('IBS_MUN', 0)]),
+		$nfse('SYN-NFSE-002', 'authorized', $taxId, [$tax('ISS', 5000)]),
+		$nfse('SYN-NFSE-003', 'authorized', $otherTaxId, [$tax('CBS', 900)]),
+	];
+	$t->record('informational year: no NFS-e posting', $attempt(fn () => $postingService->syncDocuments($spaceId, $company, $taxId,
+		'2026-12', $a)) === 'period_not_posted', 'year');
+	$first = $sync();
+	$t->record('NFS-e with CBS/IBS of the company posted', $first === ['period' => '2027-03', 'documents' => 3, 'posted' => 1,
+		'reversed' => 0, 'unchanged' => 0], 'posted', $first);
+	$again = $sync();
+	$t->record('second sync changes nothing', $again['posted'] === 0 && $again['unchanged'] === 1, 'unchanged', $again);
+	$reader->documents[0]['status'] = 'cancelled';
+	$cancelled = $sync();
+	$t->record('cancelled NFS-e reversed', $cancelled['reversed'] === 1 && $cancelled['posted'] === 0, 'cancelled', $cancelled);
+	$reader->documents[0]['status'] = 'authorized';
+	$t->record('the note authorized again posts anew', $sync()['posted'] === 1, 'reposted');
+	$reader->documents = [];
+	$t->record('a note gone from the period is reversed', $sync()['reversed'] === 1, 'gone');
+	$t->checkModule('NFS-e postings listed', $a, $app, 'GET', $postings, null, 200,
+		static fn (array $v): bool => array_slice(array_map(static fn (array $p): array => [$p['kind'], $p['status'], $p['amount'],
+			$p['documentKey']], $v['postings']), 0, 2) === [['nfse', 'voided', 1000, 'SYN-NFSE-001'], ['nfse', 'voided', 1000, 'SYN-NFSE-001']]);
+	$q = \OCP\Server::get(\OCP\IDBConnection::class)->getQueryBuilder();
+	$q->select('reversal_journal_id')->from('lf_module_journals')
+		->where($q->expr()->eq('space_id', $q->createNamedParameter($spaceId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+		->andWhere($q->expr()->eq('module_id', $q->createNamedParameter($app)));
+	$ledger = $q->executeQuery()->fetchFirstColumn();
+	$t->record('ledger has every NFS-e journal reversed', count($ledger) === 6
+		&& count(array_filter($ledger, static fn ($id): bool => $id !== null)) === 4, 'ledger', $ledger);
 } finally {
 	$config->deleteSystemValue(\OCA\LibreFinanceBrAccounting\AppInfo\Application::PRODUCTION_CONFIG_KEY);
 }
