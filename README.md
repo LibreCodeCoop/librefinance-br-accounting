@@ -27,6 +27,10 @@ government service.
 - Obligations calendar: the federal obligations of a company and their legal deadlines on
   national business days, each with its source norm. See [docs/OBLIGATIONS.md](docs/OBLIGATIONS.md).
 
+- Associates of a cooperative, with the history of every change, and the associates file
+  (REG001/REG099) of the option for the specific regime of IBS and CBS. See
+  [docs/ASSOCIATES.md](docs/ASSOCIATES.md).
+
 The setup wizard and the dashboard come next (issue #1), followed by
 the CBS/IBS assessment, SPED and EFD-Reinf (see the issues of this repository).
 
