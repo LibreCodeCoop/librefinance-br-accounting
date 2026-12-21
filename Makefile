@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 LibreCode Coop and contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Release package: the app with its production PHP dependencies (vendor/, composer install --no-dev).
+# Release package: the app with its production PHP dependencies (vendor/, composer install --no-dev)
+# and its built screens (js/, css/: npm ci && npm run build).
 # make appstore -> build/artifacts/librefinance_br_accounting.tar.gz
 
 app_name := librefinance_br_accounting
@@ -9,11 +10,14 @@ build_dir := $(CURDIR)/build
 artifacts := $(build_dir)/artifacts
 stage := $(build_dir)/stage/$(app_name)
 excludes := .git .github build vendor vendor-bin tests tools .gitignore .phpunit.result.cache .phpunit.cache \
-	phpunit.xml Makefile
+	phpunit.xml Makefile node_modules src package.json package-lock.json vite.config.js
 
 .PHONY: appstore clean
 
 appstore: clean
+	npm ci --include=dev --no-audit --no-fund
+	npm run build
+	test -f js/$(app_name)-screens.js
 	mkdir -p $(stage) $(artifacts)
 	tar -cf - $(addprefix --exclude=./,$(excludes)) . | tar -xf - -C $(stage)
 	composer install --no-dev --prefer-dist --classmap-authoritative --no-interaction --no-progress --working-dir=$(stage)

@@ -531,4 +531,13 @@ try {
 } finally {
 	$config->deleteSystemValue(\OCA\LibreFinanceBrAccounting\AppInfo\Application::PRODUCTION_CONFIG_KEY);
 }
+
+// Screens of this app on the LibreFinance page (core 0.18.80+ dispatches the event).
+$screensEvent = 'OCA\\LibreFinance\\PublicAPI\\LoadModuleScreensEvent';
+if (class_exists($screensEvent)) {
+	$event = new $screensEvent();
+	\OCP\Server::get(\OCP\EventDispatcher\IEventDispatcher::class)->dispatchTyped($event);
+	$t->record('the screens script is added to the LibreFinance page',
+		($event->scripts()[$app] ?? null) === 'librefinance_br_accounting-screens', 'screens', $event->scripts());
+}
 $t->finish();
