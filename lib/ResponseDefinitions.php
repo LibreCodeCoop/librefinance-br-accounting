@@ -41,6 +41,21 @@ namespace OCA\LibreFinanceBrAccounting;
  *     credentials: list<LibreFinanceBrAccountingCredential>,
  * }
  *
+ * @psalm-type LibreFinanceBrAccountingObligation = array{
+ *     id: string,
+ *     name: string,
+ *     period: string,
+ *     dueDate: string,
+ *     source: string,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingObligationCalendar = array{
+ *     companyId: int,
+ *     from: string,
+ *     to: string,
+ *     obligations: list<LibreFinanceBrAccountingObligation>,
+ * }
+ *
  * @psalm-type LibreFinanceBrAccountingDeleted = array{
  *     deleted: bool,
  * }
