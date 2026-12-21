@@ -31,6 +31,9 @@ government service.
   (REG001/REG099) of the option for the specific regime of IBS and CBS. See
   [docs/ASSOCIATES.md](docs/ASSOCIATES.md).
 
+- Brazilian starting chart of accounts (template `br-reforma-tributaria`) with the CBS and IBS
+  accounts. See [docs/CHART.md](docs/CHART.md).
+
 - CBS assisted assessment: requests to the Receita Federal API for debits, credits and
   payments, followed by a background job, and the balances per assessment period. See
   [docs/CBS.md](docs/CBS.md).

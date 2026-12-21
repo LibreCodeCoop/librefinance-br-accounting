@@ -328,4 +328,20 @@ $t->check('malformed referential code refused', $a, 'POST', $base . '/account-ma
 	static fn (array $v): bool => $v === ['error' => 'invalid_account_scheme_code']);
 $t->check('map an account to a referential code', $a, 'POST', $base . '/account-mappings',
 	['accountId' => $leaf, 'scheme' => 'br.rfb.referencial', 'code' => '1.01.01.01.01', 'validFrom' => '2027-01-01'], 201);
+// Brazilian starting chart of accounts as a core template: listed, previewed, applied once.
+$root = $base . '/account-templates';
+$t->check('Brazilian chart template listed with this app as owner', $a, 'GET', $root, null, 200,
+	static fn (array $v): bool => in_array(['br-reforma-tributaria', $app], array_map(
+		static fn (array $tpl): array => [$tpl['id'], $tpl['appId']], $v['templates']), true));
+$preview = $t->check('Brazilian chart preview creates every account', $a, 'POST', $root . '/br-reforma-tributaria/preview', null, 200,
+	static fn (array $v): bool => count($v['create']) === count(\OCA\LibreFinanceBrAccounting\Domain\BrazilianChart::accounts()));
+$t->check('viewer cannot apply the Brazilian chart', $b, 'POST', $root . '/br-reforma-tributaria/apply',
+	['previewHash' => (string)($preview['digest'] ?? ''), 'confirmed' => true], 403);
+$t->check('apply the Brazilian chart', $a, 'POST', $root . '/br-reforma-tributaria/apply',
+	['previewHash' => (string)($preview['digest'] ?? ''), 'confirmed' => true], 201);
+$t->check('CBS and IBS accounts exist after apply', $a, 'GET', $base . '/accounts', null, 200,
+	static fn (array $v): bool => count(array_intersect(array_values(\OCA\LibreFinanceBrAccounting\Domain\BrazilianChart::taxRoles()),
+		array_column($v['accounts'], 'code'))) === count(\OCA\LibreFinanceBrAccounting\Domain\BrazilianChart::taxRoles()));
+$again = $t->check('second preview creates nothing', $a, 'POST', $root . '/br-reforma-tributaria/preview', null, 200,
+	static fn (array $v): bool => $v['create'] === []);
 $t->finish();
