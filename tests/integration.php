@@ -129,6 +129,21 @@ $t->record('secret removed from the credentials manager', $manager->retrieve('',
 $t->checkModule('no credentials left', $a, $app, 'GET', $credentials, null, 200,
 	static fn (array $v): bool => $v === ['credentials' => []]);
 
+// Obligations calendar from the stored profile (lucro_real cooperative at this point).
+$calendar = $base . '/companies/' . $company . '/obligations';
+$t->checkModule('calendar of the company', $a, $app, 'GET', $calendar . '?from=2026-10&to=2026-11', null, 200,
+	static fn (array $v): bool => $v['companyId'] === $company && in_array(['id' => 'efd_reinf', 'name' => 'EFD-Reinf',
+		'period' => '2026-10', 'dueDate' => '2026-11-16',
+		'source' => 'IN RFB 2.043/2021, art. 6º (redação da IN RFB 2.163/2023)'], $v['obligations'], true)
+		&& in_array('cooperative_regime_option', array_column($v['obligations'], 'id'), true)
+		&& !in_array('irpj_csll_presumido', array_column($v['obligations'], 'id'), true));
+$t->checkModule('viewer reads the calendar', $b, $app, 'GET', $calendar . '?from=2026-10&to=2026-10', null, 200);
+$t->checkModule('calendar range limited', $a, $app, 'GET', $calendar . '?from=2026-01&to=2028-01', null, 422,
+	static fn (array $v): bool => $v === ['error' => 'range_too_long']);
+$t->checkModule('calendar needs a fiscal profile', $a, $app, 'GET',
+	$base . '/companies/' . $second . '/obligations?from=2026-10&to=2026-10', null, 404,
+	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
+
 // Referential chart of accounts as a core account scheme.
 $t->check('referential scheme listed by the core', $a, 'GET', $base . '/account-schemes', null, 200,
 	static fn (array $v): bool => in_array('br.rfb.referencial', array_column($v['schemes'] ?? [], 'id'), true));
