@@ -199,6 +199,32 @@ namespace OCA\LibreFinanceBrAccounting;
  *     unchanged: int,
  * }
  *
+ * @psalm-type LibreFinanceBrAccountingDarf = array{
+ *     id: int,
+ *     environment: 'restricted'|'production',
+ *     period: string,
+ *     partialAmount: ?int,
+ *     status: 'pending'|'processing'|'completed'|'error'|'expired'|'failed',
+ *     errorCode: ?string,
+ *     generated: bool,
+ *     message: ?string,
+ *     pixCode: ?string,
+ *     barcode: ?string,
+ *     pdfUrl: ?string,
+ *     dueDate: ?string,
+ *     principal: ?int,
+ *     fine: ?int,
+ *     interest: ?int,
+ *     total: ?int,
+ *     requestedBy: string,
+ *     requestedAt: int,
+ *     completedAt: ?int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingDarfList = array{
+ *     darfs: list<LibreFinanceBrAccountingDarf>,
+ * }
+ *
  * @psalm-type LibreFinanceBrAccountingJournalLine = array{
  *     accountId: int,
  *     debitMinor?: int,

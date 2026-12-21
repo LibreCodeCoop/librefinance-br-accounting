@@ -8,18 +8,20 @@ declare(strict_types=1);
 namespace OCA\LibreFinanceBrAccounting\BackgroundJob;
 
 use OCA\LibreFinanceBrAccounting\Service\CbsAssessmentService;
+use OCA\LibreFinanceBrAccounting\Service\DarfService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJob;
 use OCP\BackgroundJob\TimedJob;
 
 /**
- * Follows the open CBS requests every 10 minutes and reads the files of the
+ * Follows the open CBS and DARF requests every 10 minutes and reads the files of the
  * completed ones. It never sends a new request to the Receita.
  */
 final class FollowCbsRequests extends TimedJob {
 	public function __construct(
 		ITimeFactory $time,
 		private CbsAssessmentService $cbs,
+		private DarfService $darfs,
 	) {
 		parent::__construct($time);
 		$this->setInterval(600);
@@ -28,5 +30,6 @@ final class FollowCbsRequests extends TimedJob {
 
 	protected function run($argument): void {
 		$this->cbs->refreshOpen();
+		$this->darfs->refreshOpen();
 	}
 }

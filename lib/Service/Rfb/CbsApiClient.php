@@ -38,9 +38,43 @@ final class CbsApiClient {
 	 * @throws DomainException rfb_* codes
 	 */
 	public function request(string $environment, #[\SensitiveParameter] array $credential, string $kind, string $cnpj): array {
-		$url = CbsQuery::requestUrl($environment, $kind, $cnpj);
+		return $this->submit($environment, $credential, CbsQuery::requestUrl($environment, $kind, $cnpj), ['urlRetorno' => '']);
+	}
+
+	/**
+	 * Ask for the DARF of the company's own CBS of a period (PCONT): the
+	 * whole balance, or $partialCents of it. Asynchronous like the queries;
+	 * not counted in the daily limit.
+	 *
+	 * @param array{clientId: string, secret: string} $credential
+	 * @return array{ticket: string, etaSeconds: ?int}
+	 * @throws DomainException invalid_month, invalid_amount, rfb_* codes
+	 */
+	public function requestDarf(string $environment, #[\SensitiveParameter] array $credential, string $cnpj, string $period,
+		?int $partialCents): array {
+		if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $period, $m) !== 1) {
+			throw new DomainException('invalid_month');
+		}
+		if ($partialCents !== null && $partialCents <= 0) {
+			throw new DomainException('invalid_amount');
+		}
+		$body = ['urlRetorno' => '', 'pa' => $m[2] . '/' . $m[1],
+			'opcaoPagamento' => $partialCents === null ? 'PAGAMENTO_TOTAL' : 'PAGAMENTO_PARCIAL'];
+		if ($partialCents !== null) {
+			$body['valorDarfParcial'] = round($partialCents / 100, 2);
+		}
+		return $this->submit($environment, $credential, CbsQuery::base($environment) . 'pcont/' . CbsQuery::cnpjBase($cnpj), $body);
+	}
+
+	/**
+	 * @param array{clientId: string, secret: string} $credential
+	 * @param array<string, mixed> $body
+	 * @return array{ticket: string, etaSeconds: ?int}
+	 */
+	private function submit(string $environment, #[\SensitiveParameter] array $credential, string $url, array $body): array {
+		$json = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
 		$response = $this->call($environment, $credential, fn (array $headers): HttpResponse
-			=> $this->http->post($url, $headers + ['Content-Type' => 'application/json'], '{"urlRetorno":""}'));
+			=> $this->http->post($url, $headers + ['Content-Type' => 'application/json'], $json));
 		if ($response->status !== 201 && $response->status !== 200) {
 			throw new DomainException(self::error($response->status));
 		}

@@ -253,6 +253,44 @@ $t->checkModule('CBS requests listed with their status', $a, $app, 'GET', $cbs .
 	static fn (array $v): bool => array_column($v['requests'], 'status') === ['failed', 'expired', 'pending', 'error', 'completed', 'completed']
 		&& $v['requests'][0]['errorCode'] === 'rfb_rate_limited'
 		&& !str_contains((string)json_encode($v), 'synthetic-token') && !str_contains((string)json_encode($v), $secret));
+
+// CBS DARF (PCONT), in process against the same fake transport.
+$darfs = $cbs . '/darfs';
+$t->checkModule('no DARF yet', $a, $app, 'GET', $darfs, null, 200, static fn (array $v): bool => $v === ['darfs' => []]);
+$t->checkModule('viewer cannot ask for a DARF', $b, $app, 'POST', $darfs, ['cnpj' => $taxId, 'period' => '2027-01'], 403);
+$t->checkModule('DARF needs a valid period', $a, $app, 'POST', $darfs, ['cnpj' => $taxId, 'period' => '2027-13'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_month']);
+$t->checkModule('DARF partial amount must be positive', $a, $app, 'POST', $darfs, ['cnpj' => $taxId, 'period' => '2027-01', 'amount' => 0], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_amount']);
+$darfService = new \OCA\LibreFinanceBrAccounting\Service\DarfService(\OCP\Server::get(\OCP\IDBConnection::class),
+	\OCP\Server::get(FinanceApi::class), \OCP\Server::get(ProfileService::class), \OCP\Server::get(CredentialService::class),
+	new CbsApiClient($fake, $tokens), \OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class),
+	\OCP\Server::get(\Psr\Log\LoggerInterface::class));
+$fake->calls = [];
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-DARF-1","tEASegundos":10}']];
+$darf = $darfService->request($spaceId, $company, $taxId, '2027-01', null, $a);
+$t->record('DARF asked for the whole balance of the period', $darf['status'] === 'pending' && $darf['partialAmount'] === null
+	&& ($fake->calls[0] ?? null) === ['POST', 'https://api.receitafederal.gov.br/prr-apuracao-cbs/v2/pcont/' . substr($taxId, 0, 8)], 'darf', $darf);
+$t->record('one open DARF request per period', $attempt(fn () => $darfService->request($spaceId, $company, $taxId, '2027-01', 100, $a))
+	=== 'darf_request_open', 'open');
+$fake->answers = [[200, '{"situacao":"CONCLUIDA"}'], [200, '{"urlAssinada":"https://signed.example/darf"}'],
+	[200, (string)json_encode(['tiqueteSolicitacao' => 'SYN-DARF-1', 'cdRetorno' => 'DARF_GERADO',
+		'darf' => ['chavePIX' => '00020126SYNTHETICPIX', 'codigoBarras' => str_repeat('8', 48), 'linkDarfPDF' => 'https://signed.example/darf.pdf'],
+		'informacoesPagamento' => ['dataMaximaPagamento' => '2027-02-25', 'valorDarfPrincipal' => 123.5, 'valorDarfMulta' => 0,
+			'valorDarfJuros' => 0, 'valorDarfTotal' => 123.5]])]];
+$darfService->refreshOpen();
+$t->checkModule('generated DARF listed with Pix, bar code and amounts', $a, $app, 'GET', $darfs, null, 200,
+	static fn (array $v): bool => count($v['darfs']) === 1 && $v['darfs'][0]['status'] === 'completed' && $v['darfs'][0]['generated'] === true
+		&& $v['darfs'][0]['pixCode'] === '00020126SYNTHETICPIX' && $v['darfs'][0]['total'] === 12350 && $v['darfs'][0]['dueDate'] === '2027-02-25'
+		&& !str_contains((string)json_encode($v), $secret));
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-DARF-2"}'], [200, '{"situacao":"CONCLUIDA"}'],
+	[200, '{"urlAssinada":"https://signed.example/darf2"}'], [200, '{"cdRetorno":"DADOS_DE_ENTRADA_INVALIDOS","mensagem":"Sem saldo devedor"}']];
+$partial = $darfService->request($spaceId, $company, $taxId, '2027-01', 5000, $a);
+$refused = $darfService->refresh($spaceId, $company, $taxId, $partial['id']);
+$t->record('refused DARF keeps the reason', $refused['generated'] === false && $refused['errorCode'] === 'DADOS_DE_ENTRADA_INVALIDOS'
+	&& $refused['message'] === 'Sem saldo devedor' && $refused['partialAmount'] === 5000, 'refused', $refused);
+$t->checkModule('unknown DARF request', $a, $app, 'POST', $darfs . '/999999999/refresh', ['cnpj' => $taxId], 404,
+	static fn (array $v): bool => $v === ['error' => 'darf_not_found']);
 $t->checkModule('delete the CBS credential', $a, $app, 'DELETE', $rfb . '?cnpj=' . $taxId, null, 200);
 
 // Obligations calendar from the stored profile (lucro_real cooperative at this point).

@@ -49,6 +49,25 @@ final class CbsApiClientTest extends TestCase {
 		self::assertSame(3480, $this->cache->ttl[array_key_first($this->cache->ttl)]);
 	}
 
+	public function testDarfRequestSendsThePeriodAndTheOption(): void {
+		$this->http->queue(200, '{"access_token":"tok-1","expires_in":3600}');
+		$this->http->queue(201, '{"tiqueteSolicitacao":"D-1","tEASegundos":30}');
+		$this->http->queue(201, '{"tiqueteSolicitacao":"D-2"}');
+		self::assertSame(['ticket' => 'D-1', 'etaSeconds' => 30],
+			$this->client->requestDarf('production', self::CREDENTIAL, '11222333000181', '2027-08', null));
+		$this->client->requestDarf('production', self::CREDENTIAL, '11222333000181', '2027-08', 150075);
+		[, $total, $partial] = $this->http->calls;
+		self::assertSame('https://api.receitafederal.gov.br/apuracao-cbs/v2/pcont/11222333', $total['url']);
+		self::assertSame('{"urlRetorno":"","pa":"08/2027","opcaoPagamento":"PAGAMENTO_TOTAL"}', $total['body']);
+		self::assertSame('https://api.receitafederal.gov.br/apuracao-cbs/v2/pcont/11222333', $partial['url']);
+		self::assertSame('{"urlRetorno":"","pa":"08/2027","opcaoPagamento":"PAGAMENTO_PARCIAL","valorDarfParcial":1500.75}', $partial['body']);
+	}
+
+	public function testDarfRequestRefusesAZeroPartialAmount(): void {
+		$this->expectExceptionMessage('invalid_amount');
+		$this->client->requestDarf('restricted', self::CREDENTIAL, '11222333000181', '2027-08', 0);
+	}
+
 	public function testAnotherSecretDoesNotReuseTheToken(): void {
 		$this->http->queue(200, '{"access_token":"tok-1","expires_in":3600}');
 		$this->http->queue(201, '{"tiqueteSolicitacao":"T-1"}');
