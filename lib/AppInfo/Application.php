@@ -9,6 +9,10 @@ namespace OCA\LibreFinanceBrAccounting\AppInfo;
 
 use OCA\LibreFinance\PublicAPI\RegisterAccountSchemesEvent;
 use OCA\LibreFinance\PublicAPI\RegisterModulesEvent;
+use OCA\LibreFinanceBrAccounting\Http\HttpTransport;
+use OCA\LibreFinanceBrAccounting\Http\NextcloudHttpTransport;
+use OCA\LibreFinanceBrAccounting\Http\NextcloudTokenCache;
+use OCA\LibreFinanceBrAccounting\Http\TokenCache;
 use OCA\LibreFinanceBrAccounting\Listener\CoreRegistrationListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -33,6 +37,8 @@ final class Application extends App implements IBootstrap {
 		// The events belong to the LibreFinance core; without it the app loads and does nothing.
 		$context->registerEventListener(RegisterModulesEvent::class, CoreRegistrationListener::class);
 		$context->registerEventListener(RegisterAccountSchemesEvent::class, CoreRegistrationListener::class);
+		$context->registerServiceAlias(HttpTransport::class, NextcloudHttpTransport::class);
+		$context->registerServiceAlias(TokenCache::class, NextcloudTokenCache::class);
 	}
 
 	public function boot(IBootContext $context): void {
