@@ -1065,7 +1065,7 @@
     "tags": [
         {
             "name": "page",
-            "description": "Module page linked from the LibreFinance module list; the setup wizard arrives in a later release."
+            "description": "Module link from the LibreFinance module list. The screens live in the one LibreFinance interface (view brAccounting); this only checks the module and redirects there, never to a URL taken from the request."
         }
     ]
 }

@@ -15,7 +15,8 @@ government service.
 
 ## What this release does
 
-- Registers the module with the LibreFinance core (enable it per workspace in the module list).
+- Registers the module with the LibreFinance core (enable it per workspace in the module list). Its
+  screens are in the LibreFinance interface (Manage, Brazilian accounting).
 - Fiscal profile per company: tax regime, cooperative, first year of the cooperative specific
   regime of CBS/IBS, and environment. See [docs/PROFILE.md](docs/PROFILE.md).
 - Government API credentials per company, kind and environment (Receita Federal client for the
