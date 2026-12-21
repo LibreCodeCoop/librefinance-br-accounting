@@ -203,6 +203,250 @@
                     }
                 }
             },
+            "CbsItem": {
+                "type": "object",
+                "required": [
+                    "amount",
+                    "balance",
+                    "origin",
+                    "document",
+                    "documentKey",
+                    "date",
+                    "data"
+                ],
+                "properties": {
+                    "amount": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "balance": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "origin": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "document": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "documentKey": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "date": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "data": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "CbsItemList": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "period",
+                    "items",
+                    "truncated"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "period": {
+                        "type": "string"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CbsItem"
+                        }
+                    },
+                    "truncated": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "CbsPeriod": {
+                "type": "object",
+                "required": [
+                    "period",
+                    "debitAssessed",
+                    "debitBalance",
+                    "creditAssessed",
+                    "creditBalance",
+                    "paidPrincipal",
+                    "paidTotal",
+                    "acquirerPrincipal",
+                    "acquirerTotal"
+                ],
+                "properties": {
+                    "period": {
+                        "type": "string"
+                    },
+                    "debitAssessed": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "debitBalance": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "creditAssessed": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "creditBalance": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "paidPrincipal": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "paidTotal": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "acquirerPrincipal": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "acquirerTotal": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "CbsRequest": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "kind",
+                    "environment",
+                    "status",
+                    "errorCode",
+                    "items",
+                    "requestedBy",
+                    "requestedAt",
+                    "checkedAt",
+                    "completedAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "debitos",
+                            "creditos",
+                            "pagamentos",
+                            "recolhimentos"
+                        ]
+                    },
+                    "environment": {
+                        "type": "string",
+                        "enum": [
+                            "restricted",
+                            "production"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "processing",
+                            "completed",
+                            "error",
+                            "expired",
+                            "failed"
+                        ]
+                    },
+                    "errorCode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "items": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "requestedBy": {
+                        "type": "string"
+                    },
+                    "requestedAt": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "checkedAt": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "completedAt": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    }
+                }
+            },
+            "CbsRequestList": {
+                "type": "object",
+                "required": [
+                    "requests"
+                ],
+                "properties": {
+                    "requests": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CbsRequest"
+                        }
+                    }
+                }
+            },
+            "CbsSummary": {
+                "type": "object",
+                "required": [
+                    "companyId",
+                    "environment",
+                    "periods",
+                    "lastCompleted"
+                ],
+                "properties": {
+                    "companyId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "environment": {
+                        "type": "string",
+                        "enum": [
+                            "restricted",
+                            "production"
+                        ]
+                    },
+                    "periods": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CbsPeriod"
+                        }
+                    },
+                    "lastCompleted": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    }
+                }
+            },
             "Credential": {
                 "type": "object",
                 "required": [
@@ -1488,6 +1732,686 @@
                 }
             }
         },
+        "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/cbs/summary": {
+            "get": {
+                "operationId": "cbs-summary",
+                "summary": "CBS balances of a company per assessment period",
+                "tags": [
+                    "cbs"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Totals in cents per period (YYYY-MM), newest first, from the files received so far",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CbsSummary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Module disabled for the workspace or the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace, module or fiscal profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/cbs/items": {
+            "get": {
+                "operationId": "cbs-items",
+                "summary": "Debits, credits or payments of one CBS assessment period",
+                "tags": [
+                    "cbs"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "description": "debitos, creditos, pagamentos or recolhimentos",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "period",
+                        "in": "query",
+                        "description": "Assessment period (YYYY-MM)",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "At most 1000 items, with the line as the Receita sent it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CbsItemList"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Module disabled for the workspace or the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace, module or fiscal profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid kind or period",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/cbs/requests": {
+            "get": {
+                "operationId": "cbs-requests",
+                "summary": "Recent requests of a company to the CBS assisted assessment",
+                "tags": [
+                    "cbs"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The 50 newest requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CbsRequestList"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Module disabled for the workspace or the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace or module not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "cbs-create",
+                "summary": "Ask the Receita Federal for the CBS debits, credits or payments of a company",
+                "description": "Sends one request to the government API with the company's Receita Integra credential, in the environment of its fiscal profile. The file is read later, when the request is completed.",
+                "tags": [
+                    "cbs"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "cnpj",
+                                    "kind"
+                                ],
+                                "properties": {
+                                    "cnpj": {
+                                        "type": "string",
+                                        "description": "CNPJ of the company, 14 characters"
+                                    },
+                                    "kind": {
+                                        "type": "string",
+                                        "description": "debitos, creditos, pagamentos or recolhimentos"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Request accepted by the Receita, with its status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CbsRequest"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Workspace configuration permission required or module disabled",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace, module, company or fiscal profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A request of this kind is still open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid kind, missing credential, production not allowed, or CNPJ that is not the company's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The 4 daily requests of this kind were used, or the Receita refused for its limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The Receita refused or did not answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/cbs/requests/{requestId}/refresh": {
+            "post": {
+                "operationId": "cbs-refresh",
+                "summary": "Check an open CBS request now and read its file when completed",
+                "tags": [
+                    "cbs"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "cnpj"
+                                ],
+                                "properties": {
+                                    "cnpj": {
+                                        "type": "string",
+                                        "description": "CNPJ of the company, 14 characters"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "spaceId",
+                        "in": "path",
+                        "description": "Workspace identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "companyId",
+                        "in": "path",
+                        "description": "Company identifier in the workspace",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "requestId",
+                        "in": "path",
+                        "description": "Request identifier",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Request with its current status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CbsRequest"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Workspace configuration permission required or module disabled",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Workspace, module, company, fiscal profile or request not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Missing credential, invalid file, or CNPJ that is not the company's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The Receita refused for its limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The Receita refused or did not answer; the request stays open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/index.php/apps/librefinance_br_accounting/api/spaces/{spaceId}/companies/{companyId}/credentials": {
             "get": {
                 "operationId": "credential-index",
@@ -2331,6 +3255,10 @@
         {
             "name": "associate",
             "description": "Associates of a cooperative company and the associates file of the option for the specific regime of IBS and CBS. Every route needs workspace configuration permission, the company's CNPJ and a cooperative fiscal profile."
+        },
+        {
+            "name": "cbs",
+            "description": "CBS assisted assessment of a company: requests to the Receita Federal, their status, and the balances per assessment period received so far."
         },
         {
             "name": "page",

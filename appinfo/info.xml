@@ -7,8 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   <id>librefinance_br_accounting</id>
   <name>LibreFinance Brazilian Accounting</name>
   <summary>Brazilian accounting obligations for LibreFinance: tax reform (CBS/IBS), SPED and EFD-Reinf.</summary>
-  <description>Brazilian accounting for LibreFinance workspaces: the fiscal profile of each company (tax regime, cooperative specific regime, environment), the government API credentials kept encrypted in the Nextcloud credentials manager, and the Receita Federal referential chart of accounts as an account mapping scheme. Later releases add the obligations calendar, the CBS/IBS assisted assessment, SPED files and EFD-Reinf. Requires LibreFinance. Development preview: nothing is sent to the government.</description>
-  <version>0.3.0</version>
+  <description>Brazilian accounting for LibreFinance workspaces: the fiscal profile of each company (tax regime, cooperative specific regime, environment), the government API credentials kept encrypted in the Nextcloud credentials manager, and the Receita Federal referential chart of accounts as an account mapping scheme. Later releases add the obligations calendar, the associates of a cooperative and the file of the option for the cooperative specific regime, and the CBS assisted assessment (debits, credits and payments read from the Receita Federal API, restricted production unless the administrator allows production). Later releases add the IBS assessment, SPED files and EFD-Reinf. Requires LibreFinance. A government API is called only when a user with workspace configuration permission asks for it.</description>
+  <version>0.4.0</version>
   <licence>AGPL-3.0-or-later</licence>
   <author>LibreCode Coop</author>
   <namespace>LibreFinanceBrAccounting</namespace>
@@ -17,4 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   <website>https://github.com/LibreCodeCoop/librefinance-br-accounting</website>
   <bugs>https://github.com/LibreCodeCoop/librefinance-br-accounting/issues</bugs>
   <dependencies><php min-version="8.3" max-version="8.5"/><nextcloud min-version="35" max-version="36"/></dependencies>
+  <background-jobs>
+    <job>OCA\LibreFinanceBrAccounting\BackgroundJob\FollowCbsRequests</job>
+  </background-jobs>
 </info>

@@ -108,6 +108,59 @@ namespace OCA\LibreFinanceBrAccounting;
  * @psalm-type LibreFinanceBrAccountingDeleted = array{
  *     deleted: bool,
  * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCbsRequest = array{
+ *     id: int,
+ *     kind: 'debitos'|'creditos'|'pagamentos'|'recolhimentos',
+ *     environment: 'restricted'|'production',
+ *     status: 'pending'|'processing'|'completed'|'error'|'expired'|'failed',
+ *     errorCode: ?string,
+ *     items: ?int,
+ *     requestedBy: string,
+ *     requestedAt: int,
+ *     checkedAt: ?int,
+ *     completedAt: ?int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCbsRequestList = array{
+ *     requests: list<LibreFinanceBrAccountingCbsRequest>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCbsPeriod = array{
+ *     period: string,
+ *     debitAssessed: int,
+ *     debitBalance: int,
+ *     creditAssessed: int,
+ *     creditBalance: int,
+ *     paidPrincipal: int,
+ *     paidTotal: int,
+ *     acquirerPrincipal: int,
+ *     acquirerTotal: int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCbsSummary = array{
+ *     companyId: int,
+ *     environment: 'restricted'|'production',
+ *     periods: list<LibreFinanceBrAccountingCbsPeriod>,
+ *     lastCompleted: ?int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCbsItem = array{
+ *     amount: int,
+ *     balance: int,
+ *     origin: ?int,
+ *     document: ?int,
+ *     documentKey: ?string,
+ *     date: ?string,
+ *     data: array<string, mixed>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCbsItemList = array{
+ *     kind: string,
+ *     period: string,
+ *     items: list<LibreFinanceBrAccountingCbsItem>,
+ *     truncated: bool,
+ * }
  */
 final class ResponseDefinitions {
 }
