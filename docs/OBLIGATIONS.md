@@ -39,6 +39,9 @@ are not business days. State and municipal holidays are not considered.
 For the option for 2027, a court decision extended the window to 15 December 2026; the calendar
 keeps the regular rule (31 October).
 
+CBS and IBS deadlines of periods before the start of the collection (app setting
+`collection_start`, March 2027 by default after the STF decision of 21/12/2026) are left out.
+
 Not covered yet: Simples Nacional (PGDAS-D and DAS), CBS/IBS from November 2027, payment
 deadlines of the other federal taxes, state and municipal obligations, and the obligations of
 companies outside the fiscal profile (for example ECD for a lucro presumido company that keeps

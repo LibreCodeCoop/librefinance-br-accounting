@@ -71,7 +71,7 @@ final class DarfController extends ApiController {
 	 * 403: Workspace configuration permission required or module disabled
 	 * 404: Workspace, module, company or fiscal profile not found
 	 * 409: A DARF request of this period is still open
-	 * 422: Invalid period or amount, missing credential, production not allowed, or CNPJ that is not the company's
+	 * 422: Invalid period or amount, production period before the collection, missing credential, production not allowed, or CNPJ that is not the company's
 	 * 429: The Receita refused for its limit
 	 * 502: The Receita refused or did not answer
 	 */

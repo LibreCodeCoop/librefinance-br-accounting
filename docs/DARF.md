@@ -19,6 +19,9 @@ See https://docs.receitafederal.gov.br/apuracao-cbs/gerar-darf-contrib.html.
   (workspace.configure): asks for the DARF of the period, the whole balance or
   `amount` cents of it, with the company's Receita Integra credential, in the
   environment of its fiscal profile. One open request per period.
+  In production a period before the start of the collection (app setting
+  `collection_start`, March 2027 by default, see [POSTINGS.md](POSTINGS.md))
+  is refused with `before_collection_start`.
 - `POST .../cbs/darfs/{darfId}/refresh` `{cnpj}` checks it now; the background
   job follows open requests every 10 minutes (it never sends a new one).
 - `GET .../cbs/darfs`: the 50 newest, with the DARF once generated. A refusal

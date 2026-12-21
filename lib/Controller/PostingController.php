@@ -123,7 +123,7 @@ final class PostingController extends ApiController {
 	 * Post the monthly CBS journals of a period in the ledger
 	 *
 	 * The credits appropriated and used in the period, from the files of the
-	 * production environment, from 2027 on. Posting the same data again
+	 * production environment, from the start of the collection on. Posting the same data again
 	 * changes nothing; changed data reverses the previous journals and posts
 	 * new ones.
 	 *
@@ -138,7 +138,7 @@ final class PostingController extends ApiController {
 	 * 403: Ledger permission required or module disabled
 	 * 404: Workspace, module, company or fiscal profile not found
 	 * 409: Concurrent change
-	 * 422: Restricted environment, period before 2027, accounts missing, nothing to post, closed fiscal period or invalid account
+	 * 422: Restricted environment, period before the collection, accounts missing, nothing to post, closed fiscal period or invalid account
 	 */
 	#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
 	#[NoAdminRequired]
@@ -158,7 +158,7 @@ final class PostingController extends ApiController {
 	 *
 	 * @param int $spaceId Workspace identifier
 	 * @param int $companyId Company identifier in the workspace
-	 * @param string $period Competence period (YYYY-MM), from 2027-01
+	 * @param string $period Competence period (YYYY-MM), from the start of the collection (2027-03 by default)
 	 * @param string $cnpj CNPJ of the company, 14 characters
 	 * @return JSONResponse<Http::STATUS_OK, LibreFinanceBrAccountingDocumentSync, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_UNPROCESSABLE_ENTITY|Http::STATUS_BAD_GATEWAY, LibreFinanceBrAccountingError, array{}>
 	 *
@@ -167,7 +167,7 @@ final class PostingController extends ApiController {
 	 * 403: Ledger or reports permission required, or module disabled
 	 * 404: Workspace, module, company or fiscal profile not found
 	 * 409: Concurrent change
-	 * 422: Restricted environment, period before 2027, accounts missing, NFS-e app or core version missing, closed fiscal period
+	 * 422: Restricted environment, period before the collection, accounts missing, NFS-e app or core version missing, closed fiscal period
 	 * 502: The NFS-e source failed
 	 */
 	#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]

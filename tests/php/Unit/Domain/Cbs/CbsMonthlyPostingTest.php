@@ -44,9 +44,20 @@ final class CbsMonthlyPostingTest extends TestCase {
 		CbsMonthlyPosting::journals('2027-01', ['appropriated' => 1, 'used' => 1], ['cbs_payable' => 13]);
 	}
 
-	public function testInformationalYearIsNotPosted(): void {
+	public function testNothingBeforeTheCollectionIsPosted(): void {
 		self::assertFalse(CbsMonthlyPosting::postable('2026-12'));
-		self::assertTrue(CbsMonthlyPosting::postable('2027-01'));
+		self::assertFalse(CbsMonthlyPosting::postable('2027-02'));
+		self::assertTrue(CbsMonthlyPosting::postable('2027-03'));
+		self::assertTrue(CbsMonthlyPosting::postable('2027-01', '2027-01'));
+		self::assertFalse(CbsMonthlyPosting::postable('2027-03', '2027-04'));
+	}
+
+	public function testStartOfTheCollection(): void {
+		self::assertSame('2027-03', CbsMonthlyPosting::start(''));
+		self::assertSame('2027-04', CbsMonthlyPosting::start('2027-04'));
+		self::assertSame('2027-01', CbsMonthlyPosting::start(' 2027-01 '));
+		self::assertSame('2027-03', CbsMonthlyPosting::start('2027-13'));
+		self::assertSame('2027-03', CbsMonthlyPosting::start('March'));
 	}
 
 	public function testInvalidPeriodRefused(): void {

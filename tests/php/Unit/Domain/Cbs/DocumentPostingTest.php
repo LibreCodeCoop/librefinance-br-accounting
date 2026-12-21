@@ -42,11 +42,15 @@ final class DocumentPostingTest extends TestCase {
 		self::assertSame(['cbs' => 0, 'ibs' => 40], DocumentPosting::taxes(self::document([self::tax('CBS', 900, true), self::tax('IBS', 40)])));
 	}
 
-	public function testOnlyAuthorizedDocumentsOfTheCompanyFrom2027Post(): void {
+	public function testOnlyAuthorizedDocumentsOfTheCompanyFromTheCollectionPost(): void {
 		$taxes = [self::tax('CBS', 900)];
 		self::assertNull(DocumentPosting::journal(self::document($taxes, 'cancelled'), self::CNPJ, self::ACCOUNTS));
 		self::assertNull(DocumentPosting::journal(self::document($taxes, 'replaced'), self::CNPJ, self::ACCOUNTS));
 		self::assertNull(DocumentPosting::journal(self::document($taxes, 'authorized', '2026-12-31'), self::CNPJ, self::ACCOUNTS));
+		self::assertNull(DocumentPosting::journal(self::document($taxes, 'authorized', '2027-02-28'), self::CNPJ, self::ACCOUNTS));
+		self::assertNotNull(DocumentPosting::journal(self::document($taxes, 'authorized', '2027-02-28'), self::CNPJ,
+			self::ACCOUNTS, '2027-02'));
+		self::assertNull(DocumentPosting::journal(self::document($taxes), self::CNPJ, self::ACCOUNTS, '2027-04'));
 		self::assertNull(DocumentPosting::journal(self::document($taxes), '99888777000166', self::ACCOUNTS));
 		self::assertNull(DocumentPosting::journal([...self::document($taxes), 'direction' => 'inbound'], self::CNPJ, self::ACCOUNTS));
 		self::assertNull(DocumentPosting::journal(self::document([self::tax('ISS', 500)]), self::CNPJ, self::ACCOUNTS));

@@ -14,7 +14,7 @@ use DomainException;
  * model): the revenue keeps the gross amount and the tax goes to a revenue
  * deduction, Dr CBS e IBS sobre serviços, Cr CBS a recolher and Cr IBS a
  * recolher (IBS_UF plus IBS_MUN). Only authorized outbound documents of the
- * company with competence from 2027 on give a journal; a cancelled or
+ * company with competence from the start of the collection on give a journal; a cancelled or
  * replaced one gives none, so its posting is reversed. Pure: no I/O.
  */
 final class DocumentPosting {
@@ -51,16 +51,18 @@ final class DocumentPosting {
 	 *
 	 * @param array<string, mixed> $document FiscalDocument::toArray()
 	 * @param array<string, int> $accounts account id per role (ROLES)
+	 * @param string $start first month of the collection (YYYY-MM)
 	 * @return array{date: string, description: string, reference: string,
 	 *         lines: list<array{accountId: int, debitMinor?: int, creditMinor?: int}>}|null
 	 * @throws DomainException posting_accounts_missing
 	 */
-	public static function journal(array $document, string $companyTaxId, array $accounts): ?array {
+	public static function journal(array $document, string $companyTaxId, array $accounts,
+		string $start = CbsMonthlyPosting::DEFAULT_START): ?array {
 		$competence = (string)($document['competence'] ?? '');
 		if (($document['direction'] ?? '') !== 'outbound' || ($document['status'] ?? '') !== 'authorized'
 			|| ($document['issuerTaxId'] ?? '') !== $companyTaxId
 			|| preg_match('/^\d{4}-\d{2}-\d{2}$/', $competence) !== 1
-			|| !CbsMonthlyPosting::postable(substr($competence, 0, 7))) {
+			|| !CbsMonthlyPosting::postable(substr($competence, 0, 7), $start)) {
 			return null;
 		}
 		$taxes = self::taxes($document);

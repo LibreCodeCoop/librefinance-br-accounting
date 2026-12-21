@@ -41,16 +41,18 @@ final class DarfService {
 		private CbsApiClient $api,
 		private ITimeFactory $time,
 		private LoggerInterface $logger,
+		private CollectionStart $start,
 	) {
 	}
 
 	/**
 	 * Ask for the DARF of a period (workspace.configure). At most one open
-	 * request per period.
+	 * request per period. In production, no DARF for a period before the
+	 * start of the collection (nothing is due).
 	 *
 	 * @return LibreFinanceBrAccountingDarf
 	 * @throws DomainException invalid_month, invalid_amount, profile_not_found, production_unavailable,
-	 *         credential_not_configured, darf_request_open, rfb_*
+	 *         credential_not_configured, darf_request_open, before_collection_start, rfb_*
 	 */
 	public function request(int $spaceId, int $companyId, string $cnpj, string $period, ?int $partialCents, string $uid): array {
 		CbsMonthlyPosting::period($period);
@@ -59,6 +61,9 @@ final class DarfService {
 		}
 		$profile = $this->profiles->requireConfigurable($spaceId, $companyId, $cnpj);
 		$environment = $this->environment($profile);
+		if ($environment === 'production' && !CbsMonthlyPosting::postable($period, $this->start->period())) {
+			throw new DomainException('before_collection_start');
+		}
 		$credential = $this->credentials->secret($spaceId, $companyId, 'rfb_integra', $environment);
 		if ($this->openFor($spaceId, $companyId, $environment, $period)) {
 			throw new DomainException('darf_request_open');

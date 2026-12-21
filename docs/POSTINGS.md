@@ -13,8 +13,17 @@ mixed model, the one large ERPs use:
   period's debits;
 - payments by the DARF bill (later step).
 
-2026 is the informational year of the reform: nothing before 2027-01 is
-posted. Only data of the **production** environment is posted; files of the
+Nothing before the start of the CBS and IBS collection is posted. By the STF
+decision of 21/12/2026 (ADIs 8.053 and 8.071, still subject to the Plenary)
+the collection starts on 1 March 2027, so the default first period is
+2027-03. The administrator changes it if the date moves again:
+
+```
+occ config:app:set librefinance_br_accounting collection_start --value=2027-03
+```
+
+The same setting hides the CBS and IBS deadlines of earlier periods in the
+obligations calendar and refuses a production DARF for them. Only data of the **production** environment is posted; files of the
 restricted environment are shown but never reach the ledger.
 
 ## Accounts

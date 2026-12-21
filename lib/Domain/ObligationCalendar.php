@@ -84,12 +84,15 @@ final class ObligationCalendar {
 
 	/**
 	 * Obligations due from the first day of $from to the last day of $to
-	 * (both Y-m), ordered by due date then id.
+	 * (both Y-m), ordered by due date then id. With $collectionStart (Y-m),
+	 * the CBS and IBS deadlines of earlier periods are left out: nothing is
+	 * collected before it.
 	 *
 	 * @return list<array{id: string, name: string, period: string, dueDate: string, source: string}>
 	 * @throws DomainException invalid_month, invalid_range, range_too_long
 	 */
-	public static function between(string $taxRegime, bool $cooperative, string $from, string $to): array {
+	public static function between(string $taxRegime, bool $cooperative, string $from, string $to,
+		?string $collectionStart = null): array {
 		$start = self::month($from);
 		$end = self::month($to)->modify('last day of this month');
 		if ($end < $start) {
@@ -110,7 +113,8 @@ final class ObligationCalendar {
 				intdiv((int)$period->format('n') - 1, $length) * $length + 1, 1);
 			while ($period <= $end) {
 				$key = $period->format('Y-m');
-				if (($rule['from'] === null || $key >= $rule['from']) && ($rule['to'] === null || $key <= $rule['to'])) {
+				$collected = $collectionStart === null || !preg_match('/^(cbs|ibs)_/', $id) || $key >= $collectionStart;
+				if ($collected && ($rule['from'] === null || $key >= $rule['from']) && ($rule['to'] === null || $key <= $rule['to'])) {
 					$due = self::due($rule['due'], $period->modify('+' . ($length - 1) . ' months'));
 					if ($due >= $start && $due <= $end) {
 						$items[] = ['id' => $id, 'name' => $rule['name'], 'period' => self::label($period, $length),

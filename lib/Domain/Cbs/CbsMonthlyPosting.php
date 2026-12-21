@@ -19,11 +19,12 @@ use DomainException;
  *   Cr CBS credit appropriated.
  *
  * The payable itself is posted per issued document, and payments by the
- * DARF bill, elsewhere. 2026 is the informational year: nothing before
- * FIRST_PERIOD is posted. Pure: no I/O.
+ * DARF bill, elsewhere. Periods before the start of the collection are
+ * informational and post nothing: DEFAULT_START (1 March 2027, STF ADIs
+ * 8.053 and 8.071) unless the app setting says otherwise. Pure: no I/O.
  */
 final class CbsMonthlyPosting {
-	public const FIRST_PERIOD = '2027-01';
+	public const DEFAULT_START = '2027-03';
 	/** Account roles (BrazilianChart::taxRoles keys) the monthly journals use. */
 	public const ROLES = ['cbs_credit_appropriated', 'purchase_credit_recovery', 'cbs_payable'];
 
@@ -35,8 +36,15 @@ final class CbsMonthlyPosting {
 		return $period;
 	}
 
-	public static function postable(string $period): bool {
-		return strcmp(self::period($period), self::FIRST_PERIOD) >= 0;
+	/** The stored start of the collection (YYYY-MM), or DEFAULT_START when empty or invalid. */
+	public static function start(string $stored): string {
+		$value = trim($stored);
+		return preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/D', $value) === 1 ? $value : self::DEFAULT_START;
+	}
+
+	/** Whether the period is on or after $start, the first month of the collection. */
+	public static function postable(string $period, string $start = self::DEFAULT_START): bool {
+		return strcmp(self::period($period), self::period($start)) >= 0;
 	}
 
 	/**

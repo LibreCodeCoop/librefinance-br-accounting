@@ -3465,7 +3465,7 @@
                         }
                     },
                     "422": {
-                        "description": "Invalid period or amount, missing credential, production not allowed, or CNPJ that is not the company's",
+                        "description": "Invalid period or amount, production period before the collection, missing credential, production not allowed, or CNPJ that is not the company's",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4277,7 +4277,7 @@
             "post": {
                 "operationId": "posting-post",
                 "summary": "Post the monthly CBS journals of a period in the ledger",
-                "description": "The credits appropriated and used in the period, from the files of the production environment, from 2027 on. Posting the same data again changes nothing; changed data reverses the previous journals and posts new ones.",
+                "description": "The credits appropriated and used in the period, from the files of the production environment, from the start of the collection on. Posting the same data again changes nothing; changed data reverses the previous journals and posts new ones.",
                 "tags": [
                     "posting"
                 ],
@@ -4416,7 +4416,7 @@
                         }
                     },
                     "422": {
-                        "description": "Restricted environment, period before 2027, accounts missing, nothing to post, closed fiscal period or invalid account",
+                        "description": "Restricted environment, period before the collection, accounts missing, nothing to post, closed fiscal period or invalid account",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4487,7 +4487,7 @@
                     {
                         "name": "period",
                         "in": "path",
-                        "description": "Competence period (YYYY-MM), from 2027-01",
+                        "description": "Competence period (YYYY-MM), from the start of the collection (2027-03 by default)",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -4571,7 +4571,7 @@
                         }
                     },
                     "422": {
-                        "description": "Restricted environment, period before 2027, accounts missing, NFS-e app or core version missing, closed fiscal period",
+                        "description": "Restricted environment, period before the collection, accounts missing, NFS-e app or core version missing, closed fiscal period",
                         "content": {
                             "application/json": {
                                 "schema": {
