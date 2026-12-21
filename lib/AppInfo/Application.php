@@ -15,6 +15,7 @@ use OCA\LibreFinanceBrAccounting\Http\NextcloudHttpTransport;
 use OCA\LibreFinanceBrAccounting\Http\NextcloudTokenCache;
 use OCA\LibreFinanceBrAccounting\Http\TokenCache;
 use OCA\LibreFinanceBrAccounting\Listener\CoreRegistrationListener;
+use OCA\LibreFinanceBrAccounting\Listener\ScreensListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -39,6 +40,8 @@ final class Application extends App implements IBootstrap {
 		$context->registerEventListener(RegisterModulesEvent::class, CoreRegistrationListener::class);
 		$context->registerEventListener(RegisterAccountSchemesEvent::class, CoreRegistrationListener::class);
 		$context->registerEventListener(RegisterAccountTemplatesEvent::class, CoreRegistrationListener::class);
+		// Core 0.18.80+: the screens of this app (class name as a string: older cores lack it).
+		$context->registerEventListener('OCA\\LibreFinance\\PublicAPI\\LoadModuleScreensEvent', ScreensListener::class);
 		$context->registerServiceAlias(HttpTransport::class, NextcloudHttpTransport::class);
 		$context->registerServiceAlias(TokenCache::class, NextcloudTokenCache::class);
 		$context->registerServiceAlias(\OCA\LibreFinanceBrAccounting\Service\FiscalDocumentReader::class,
