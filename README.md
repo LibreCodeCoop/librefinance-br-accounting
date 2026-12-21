@@ -31,8 +31,12 @@ government service.
   (REG001/REG099) of the option for the specific regime of IBS and CBS. See
   [docs/ASSOCIATES.md](docs/ASSOCIATES.md).
 
-The setup wizard and the dashboard come next (issue #1), followed by
-the CBS/IBS assessment, SPED and EFD-Reinf (see the issues of this repository).
+- CBS assisted assessment: requests to the Receita Federal API for debits, credits and
+  payments, followed by a background job, and the balances per assessment period. See
+  [docs/CBS.md](docs/CBS.md).
+
+The setup wizard and the deadlines screen are in the LibreFinance core. The IBS assessment,
+automatic postings, the DARF, SPED and EFD-Reinf come next (see the issues of this repository).
 
 ## Production environment
 
