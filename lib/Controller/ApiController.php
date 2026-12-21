@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\LibreFinanceBrAccounting\Controller;
 
 use DomainException;
+use OCA\LibreFinanceBrAccounting\Service\InvalidRowsException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
@@ -34,6 +35,8 @@ abstract class ApiController extends Controller {
 		}
 		try {
 			return new JSONResponse($work($uid), Http::STATUS_OK);
+		} catch (InvalidRowsException $e) {
+			return new JSONResponse(['error' => 'invalid_rows', 'errors' => $e->rows], Http::STATUS_UNPROCESSABLE_ENTITY);
 		} catch (DomainException $e) {
 			$code = $e->getMessage();
 			return new JSONResponse(['error' => $code], self::status($code));
@@ -44,8 +47,9 @@ abstract class ApiController extends Controller {
 		return match ($code) {
 			'authentication_required' => Http::STATUS_UNAUTHORIZED,
 			'permission_denied', 'module_disabled' => Http::STATUS_FORBIDDEN,
-			'space_not_found', 'module_not_found', 'company_not_found', 'profile_not_found' => Http::STATUS_NOT_FOUND,
-			'concurrent_change' => Http::STATUS_CONFLICT,
+			'space_not_found', 'module_not_found', 'company_not_found', 'profile_not_found',
+			'associate_not_found' => Http::STATUS_NOT_FOUND,
+			'concurrent_change', 'associate_exists' => Http::STATUS_CONFLICT,
 			default => Http::STATUS_UNPROCESSABLE_ENTITY,
 		};
 	}

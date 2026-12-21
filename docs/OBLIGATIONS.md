@@ -36,6 +36,9 @@ are not business days. State and municipal holidays are not considered.
 | IBS, balance (Jun to Oct 2027) | lucro presumido and real | day 15 of the second following month, or the previous business day | Ato Conjunto RFB/CGIBS 15/2026 |
 | Option for the cooperative specific regime of CBS/IBS | cooperatives | 31 October, for the following year (window from 1 September) | LC 214/2025, arts. 271 and 272 |
 
+For the option for 2027, a court decision extended the window to 15 December 2026; the calendar
+keeps the regular rule (31 October).
+
 Not covered yet: Simples Nacional (PGDAS-D and DAS), CBS/IBS from November 2027, payment
 deadlines of the other federal taxes, state and municipal obligations, and the obligations of
 companies outside the fiscal profile (for example ECD for a lucro presumido company that keeps

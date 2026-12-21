@@ -144,6 +144,50 @@ $t->checkModule('calendar needs a fiscal profile', $a, $app, 'GET',
 	$base . '/companies/' . $second . '/obligations?from=2026-10&to=2026-10', null, 404,
 	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
 
+// Associates of the cooperative and the associates file (synthetic, valid check digits).
+$associates = $base . '/companies/' . $company . '/associates';
+$q = '?cnpj=' . $taxId;
+$t->checkModule('viewer cannot read associates', $b, $app, 'GET', $associates . $q, null, 403);
+$t->checkModule('associate with an invalid CPF refused', $a, $app, 'POST', $associates,
+	['cnpj' => $taxId, 'taxId' => '529.982.247-24', 'name' => 'Synthetic A'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_tax_id']);
+$first = $t->checkModule('add an associate', $a, $app, 'POST', $associates,
+	['cnpj' => $taxId, 'taxId' => '529.982.247-25', 'name' => 'Synthetic A', 'admittedOn' => '2015-03-02'], 200,
+	static fn (array $v): bool => $v['taxId'] === '52998224725' && $v['admittedOn'] === '2015-03-02');
+$t->checkModule('same tax id refused', $a, $app, 'POST', $associates,
+	['cnpj' => $taxId, 'taxId' => '52998224725', 'name' => 'Synthetic again'], 409);
+$t->checkModule('import refuses every row when one is wrong', $a, $app, 'POST', $associates . '/import',
+	['cnpj' => $taxId, 'rows' => [['taxId' => '11.222.333/0001-81', 'name' => 'Synthetic Co', 'admittedOn' => '2020-01-15'],
+		['taxId' => '123', 'name' => 'Bad'], ['taxId' => '39053344705', 'name' => 'Synthetic C', 'admittedOn' => '2020-02-30']]], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_rows', 'errors' => [['row' => 2, 'error' => 'invalid_tax_id'],
+		['row' => 3, 'error' => 'invalid_date']]]);
+$t->checkModule('import adds the rows', $a, $app, 'POST', $associates . '/import',
+	['cnpj' => $taxId, 'rows' => [['taxId' => '11.222.333/0001-81', 'name' => 'Synthetic Co', 'admittedOn' => '2020-01-15'],
+		['taxId' => '39053344705', 'name' => 'Synthetic C']]], 200,
+	static fn (array $v): bool => $v === ['created' => 2]);
+$list = $t->checkModule('list the associates', $a, $app, 'GET', $associates . $q, null, 200,
+	static fn (array $v): bool => count($v['associates']) === 3);
+$missing = array_values(array_filter($list['associates'], static fn (array $r): bool => $r['taxId'] === '39053344705'))[0]['id'] ?? 0;
+$file = $base . '/companies/' . $company . '/associates-file' . $q . '&date=2026-10-01';
+$t->checkModule('missing admission date listed before the file', $a, $app, 'GET', $file, null, 200,
+	static fn (array $v): bool => $v['content'] === null && $v['problems'] === [['id' => $missing, 'problem' => 'missing_admission_date']]);
+$t->checkModule('fix the admission date', $a, $app, 'PUT', $associates . '/' . $missing,
+	['cnpj' => $taxId, 'taxId' => '39053344705', 'name' => 'Synthetic C', 'admittedOn' => '2019-07-01', 'leftOn' => '2026-08-31'], 200,
+	static fn (array $v): bool => $v['leftOn'] === '2026-08-31');
+$t->checkModule('file of the associates on the date', $a, $app, 'GET', $file, null, 200,
+	static fn (array $v): bool => $v['problems'] === [] && $v['count'] === 2
+		&& $v['content'] === "REG001;11222333000181;15012020\r\nREG001;52998224725;02032015\r\nREG099;000002\r\n"
+		&& $v['fileName'] === 'associados-' . $taxId . '-20261001.txt');
+$t->checkModule('remove an associate', $a, $app, 'DELETE', $associates . '/' . (int)$first['id'] . $q, null, 200,
+	static fn (array $v): bool => $v === ['deleted' => true]);
+$t->checkModule('history keeps every change', $a, $app, 'GET', $base . '/companies/' . $company . '/associate-history' . $q,
+	null, 200, static fn (array $v): bool => array_column($v['entries'], 'action') === ['deleted', 'updated', 'created', 'created', 'created']
+		&& $v['entries'][1]['before']['admitted_on'] === null && $v['entries'][1]['after']['admitted_on'] === '2019-07-01'
+		&& $v['entries'][0]['actor'] === $a);
+$t->checkModule('a company that is not a cooperative has no associates', $a, $app, 'GET',
+	$base . '/companies/' . $second . '/associates?cnpj=' . $otherTaxId, null, 404,
+	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
+
 // Referential chart of accounts as a core account scheme.
 $t->check('referential scheme listed by the core', $a, 'GET', $base . '/account-schemes', null, 200,
 	static fn (array $v): bool => in_array('br.rfb.referencial', array_column($v['schemes'] ?? [], 'id'), true));

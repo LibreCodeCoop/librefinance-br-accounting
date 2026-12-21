@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   <name>LibreFinance Brazilian Accounting</name>
   <summary>Brazilian accounting obligations for LibreFinance: tax reform (CBS/IBS), SPED and EFD-Reinf.</summary>
   <description>Brazilian accounting for LibreFinance workspaces: the fiscal profile of each company (tax regime, cooperative specific regime, environment), the government API credentials kept encrypted in the Nextcloud credentials manager, and the Receita Federal referential chart of accounts as an account mapping scheme. Later releases add the obligations calendar, the CBS/IBS assisted assessment, SPED files and EFD-Reinf. Requires LibreFinance. Development preview: nothing is sent to the government.</description>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <licence>AGPL-3.0-or-later</licence>
   <author>LibreCode Coop</author>
   <namespace>LibreFinanceBrAccounting</namespace>
