@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 LibreCode Coop and contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
 # CBS assisted assessment
 
 The Receita Federal publishes the CBS assessment of each taxpayer
