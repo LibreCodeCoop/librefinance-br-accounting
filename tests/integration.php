@@ -1,0 +1,146 @@
+<?php
+/**
+ * SPDX-FileCopyrightText: 2026 LibreCode Coop and contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+declare(strict_types=1);
+// Installed-Nextcloud suite: run from apps/librefinance_br_accounting with LibreFinance and this app
+// enabled, as the LibreFinance core integration suites run (TestHarness, synthetic users
+// lfmaintestA/lfmaintestB). Synthetic data only; nothing is sent to any government service.
+if (!defined('OC_CONSOLE')) {
+	define('OC_CONSOLE', 1);
+}
+require_once dirname(__DIR__, 3) . '/lib/base.php';
+require_once dirname(__DIR__, 2) . '/librefinance/tests/integration/TestHarness.php';
+
+use LibreFinance\Tests\Integration\TestHarness;
+use OCA\LibreFinanceBrAccounting\Service\CredentialService;
+use OCP\Security\ICredentialsManager;
+
+$t = new TestHarness();
+$a = 'lfmaintestA';
+$b = 'lfmaintestB';
+$app = 'librefinance_br_accounting';
+$tag = bin2hex(random_bytes(4));
+$cnpj = static function (): string {
+	$body = sprintf('%08d0001', random_int(10000000, 99999999));
+	foreach ([[5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]] as $weights) {
+		$sum = 0;
+		foreach ($weights as $i => $w) {
+			$sum += (int)$body[$i] * $w;
+		}
+		$rest = $sum % 11;
+		$body .= (string)($rest < 2 ? 0 : 11 - $rest);
+	}
+	return $body;
+};
+
+$space = $t->check('create synthetic workspace', $a, 'POST', '/spaces',
+	['name' => 'Synthetic BR accounting ' . $tag, 'kind' => 'organization', 'currency' => 'BRL'], 201);
+$spaceId = (int)$space['id'];
+$base = '/spaces/' . $spaceId;
+$t->check('module is discovered by the core', $a, 'GET', $base . '/modules', null, 200,
+	static fn (array $v): bool => count(array_filter($v['modules'] ?? [],
+		static fn (array $m): bool => $m['id'] === $app)) === 1);
+$t->check('disable module', $a, 'PUT', $base . '/modules/' . $app, ['enabled' => false], 200);
+$t->checkModule('module disabled: profiles refused', $a, $app, 'GET', $base . '/profiles', null, 403,
+	static fn (array $v): bool => $v === ['error' => 'module_disabled']);
+$t->check('enable module', $a, 'PUT', $base . '/modules/' . $app, ['enabled' => true], 200);
+
+$taxId = $cnpj();
+$otherTaxId = $cnpj();
+$company = (int)$t->check('register synthetic company', $a, 'POST', $base . '/companies',
+	['legalName' => 'Synthetic Cooperative ' . $tag, 'country' => 'BR', 'taxId' => $taxId], 201)['id'];
+$second = (int)$t->check('register second synthetic company', $a, 'POST', $base . '/companies',
+	['legalName' => 'Synthetic Second ' . $tag, 'country' => 'BR', 'taxId' => $otherTaxId], 201)['id'];
+
+$profiles = $base . '/profiles';
+$profile = $base . '/companies/' . $company . '/profile';
+$t->checkModule('no profiles yet, production not allowed', $a, $app, 'GET', $profiles, null, 200,
+	static fn (array $v): bool => $v === ['profiles' => [], 'productionAvailable' => false]);
+$valid = ['cnpj' => $taxId, 'taxRegime' => 'lucro_presumido', 'cooperative' => true,
+	'cooperativeRegimeYear' => 2027, 'environment' => 'restricted'];
+$t->checkModule('CNPJ of another company refused', $a, $app, 'PUT', $profile, [...$valid, 'cnpj' => $otherTaxId], 422,
+	static fn (array $v): bool => $v === ['error' => 'issuer_company_mismatch']);
+$t->checkModule('production refused without the administrator opt-in', $a, $app, 'PUT', $profile,
+	[...$valid, 'environment' => 'production'], 422,
+	static fn (array $v): bool => $v === ['error' => 'production_unavailable']);
+$t->checkModule('unknown tax regime refused', $a, $app, 'PUT', $profile, [...$valid, 'taxRegime' => 'mei'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_tax_regime']);
+$t->checkModule('regime year needs a cooperative', $a, $app, 'PUT', $profile, [...$valid, 'cooperative' => false], 422,
+	static fn (array $v): bool => $v === ['error' => 'cooperative_regime_requires_cooperative']);
+$t->checkModule('save cooperative profile', $a, $app, 'PUT', $profile, $valid, 200,
+	static fn (array $v): bool => $v['companyId'] === $company && $v['cnpj'] === $taxId
+		&& $v['taxRegime'] === 'lucro_presumido' && $v['cooperative'] === true
+		&& $v['cooperativeRegimeYear'] === 2027 && $v['environment'] === 'restricted' && $v['updatedBy'] === $a);
+$t->checkModule('update the profile in place', $a, $app, 'PUT', $profile,
+	[...$valid, 'taxRegime' => 'lucro_real', 'cooperativeRegimeYear' => null], 200,
+	static fn (array $v): bool => $v['taxRegime'] === 'lucro_real' && $v['cooperativeRegimeYear'] === null);
+$t->checkModule('one profile listed', $a, $app, 'GET', $profiles, null, 200,
+	static fn (array $v): bool => count($v['profiles']) === 1 && $v['profiles'][0]['taxRegime'] === 'lucro_real');
+
+// Authorization: an outsider sees nothing; a viewer reads profiles but cannot configure.
+$t->checkModule('outsider cannot read profiles', $b, $app, 'GET', $profiles, null, 404);
+$t->check('grant viewer', $a, 'POST', $base . '/members', ['uid' => $b, 'role' => 'viewer'], 200);
+$t->checkModule('viewer reads profiles', $b, $app, 'GET', $profiles, null, 200,
+	static fn (array $v): bool => count($v['profiles']) === 1);
+$t->checkModule('viewer cannot save a profile', $b, $app, 'PUT', $profile, $valid, 403);
+$t->checkModule('viewer cannot list credentials', $b, $app, 'GET', $base . '/companies/' . $company . '/credentials',
+	null, 403);
+
+// Credentials: the secret is stored encrypted and never returned.
+$credentials = $base . '/companies/' . $company . '/credentials';
+$rfb = $credentials . '/rfb_integra/restricted';
+$secret = 'synthetic-secret-' . bin2hex(random_bytes(16));
+$t->checkModule('first credential save needs a secret', $a, $app, 'PUT', $rfb,
+	['cnpj' => $taxId, 'clientId' => 'synthetic-client-1'], 422,
+	static fn (array $v): bool => $v === ['error' => 'client_secret_required']);
+$t->checkModule('unknown credential kind refused', $a, $app, 'PUT', $credentials . '/serpro/restricted',
+	['cnpj' => $taxId, 'clientId' => 'x', 'clientSecret' => 'y'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_credential_kind']);
+$t->checkModule('company without fiscal profile refused', $a, $app, 'PUT',
+	$base . '/companies/' . $second . '/credentials/rfb_integra/restricted',
+	['cnpj' => $otherTaxId, 'clientId' => 'x', 'clientSecret' => 'y'], 404,
+	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
+$t->checkModule('save credential with secret', $a, $app, 'PUT', $rfb,
+	['cnpj' => $taxId, 'clientId' => 'synthetic-client-1', 'clientSecret' => $secret], 200,
+	static fn (array $v): bool => $v['clientId'] === 'synthetic-client-1' && $v['secretSet'] === true
+		&& !str_contains((string)json_encode($v), $secret));
+$t->checkModule('same client id keeps the secret', $a, $app, 'PUT', $rfb,
+	['cnpj' => $taxId, 'clientId' => 'synthetic-client-1'], 200,
+	static fn (array $v): bool => $v['secretSet'] === true);
+$t->checkModule('new client id without its secret refused', $a, $app, 'PUT', $rfb,
+	['cnpj' => $taxId, 'clientId' => 'synthetic-client-2'], 422,
+	static fn (array $v): bool => $v === ['error' => 'client_secret_required']);
+$t->checkModule('list never returns the secret', $a, $app, 'GET', $credentials, null, 200,
+	static fn (array $v): bool => count($v['credentials']) === 1 && $v['credentials'][0]['kind'] === 'rfb_integra'
+		&& $v['credentials'][0]['secretSet'] === true && !str_contains((string)json_encode($v), $secret));
+$manager = \OCP\Server::get(ICredentialsManager::class);
+$id = CredentialService::credentialId($spaceId, $company, 'rfb_integra', 'restricted');
+$stored = $manager->retrieve('', $id);
+$t->record('secret kept in the credentials manager', is_array($stored) && ($stored['secret'] ?? null) === $secret, 'stored');
+$q = \OCP\Server::get(\OCP\IDBConnection::class)->getQueryBuilder();
+$q->select('credentials')->from('storages_credentials')->where($q->expr()->eq('identifier', $q->createNamedParameter($id)));
+$blob = (string)$q->executeQuery()->fetchOne();
+$t->record('secret encrypted at rest', $blob !== '' && !str_contains($blob, $secret), 'blob');
+$t->checkModule('delete credential', $a, $app, 'DELETE', $rfb . '?cnpj=' . $taxId, null, 200,
+	static fn (array $v): bool => $v === ['deleted' => true]);
+$t->record('secret removed from the credentials manager', $manager->retrieve('', $id) === null, 'removed');
+$t->checkModule('no credentials left', $a, $app, 'GET', $credentials, null, 200,
+	static fn (array $v): bool => $v === ['credentials' => []]);
+
+// Referential chart of accounts as a core account scheme.
+$t->check('referential scheme listed by the core', $a, 'GET', $base . '/account-schemes', null, 200,
+	static fn (array $v): bool => in_array('br.rfb.referencial', array_column($v['schemes'] ?? [], 'id'), true));
+$leaf = null;
+foreach ($t->check('read chart', $a, 'GET', $base . '/accounts', null, 200)['accounts'] ?? [] as $row) {
+	if ($row['kind'] === 'leaf' && $row['active']) {
+		$leaf ??= (int)$row['id'];
+	}
+}
+$t->check('malformed referential code refused', $a, 'POST', $base . '/account-mappings',
+	['accountId' => $leaf, 'scheme' => 'br.rfb.referencial', 'code' => '1.1', 'validFrom' => '2027-01-01'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_account_scheme_code']);
+$t->check('map an account to a referential code', $a, 'POST', $base . '/account-mappings',
+	['accountId' => $leaf, 'scheme' => 'br.rfb.referencial', 'code' => '1.01.01.01.01', 'validFrom' => '2027-01-01'], 201);
+$t->finish();
