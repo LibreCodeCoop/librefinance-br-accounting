@@ -14,6 +14,13 @@ require_once dirname(__DIR__, 3) . '/lib/base.php';
 require_once dirname(__DIR__, 2) . '/librefinance/tests/integration/TestHarness.php';
 
 use LibreFinance\Tests\Integration\TestHarness;
+use OCA\LibreFinance\PublicAPI\FinanceApi;
+use OCA\LibreFinanceBrAccounting\Http\HttpResponse;
+use OCA\LibreFinanceBrAccounting\Http\HttpTransport;
+use OCA\LibreFinanceBrAccounting\Http\TokenCache;
+use OCA\LibreFinanceBrAccounting\Service\CbsAssessmentService;
+use OCA\LibreFinanceBrAccounting\Service\ProfileService;
+use OCA\LibreFinanceBrAccounting\Service\Rfb\CbsApiClient;
 use OCA\LibreFinanceBrAccounting\Service\CredentialService;
 use OCP\Security\ICredentialsManager;
 
@@ -128,6 +135,125 @@ $t->checkModule('delete credential', $a, $app, 'DELETE', $rfb . '?cnpj=' . $taxI
 $t->record('secret removed from the credentials manager', $manager->retrieve('', $id) === null, 'removed');
 $t->checkModule('no credentials left', $a, $app, 'GET', $credentials, null, 200,
 	static fn (array $v): bool => $v === ['credentials' => []]);
+
+// CBS assisted assessment. Over HTTP only the paths that never reach the Receita (the
+// credential was deleted above); the full flow runs in process against a fake transport,
+// so nothing is sent to any government service.
+$cbs = $base . '/companies/' . $company . '/cbs';
+$t->checkModule('CBS summary empty', $a, $app, 'GET', $cbs . '/summary', null, 200,
+	static fn (array $v): bool => $v === ['companyId' => $company, 'environment' => 'restricted', 'periods' => [], 'lastCompleted' => null]);
+$t->checkModule('viewer reads the CBS summary', $b, $app, 'GET', $cbs . '/summary', null, 200);
+$t->checkModule('no CBS requests yet', $a, $app, 'GET', $cbs . '/requests', null, 200,
+	static fn (array $v): bool => $v === ['requests' => []]);
+$t->checkModule('unknown CBS kind refused', $a, $app, 'POST', $cbs . '/requests', ['cnpj' => $taxId, 'kind' => 'darf'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_cbs_kind']);
+$t->checkModule('CBS request needs the Receita Integra credential', $a, $app, 'POST', $cbs . '/requests',
+	['cnpj' => $taxId, 'kind' => 'debitos'], 422, static fn (array $v): bool => $v === ['error' => 'credential_not_configured']);
+$t->checkModule('viewer cannot send a CBS request', $b, $app, 'POST', $cbs . '/requests', ['cnpj' => $taxId, 'kind' => 'debitos'], 403);
+$t->checkModule('CBS items need a valid period', $a, $app, 'GET', $cbs . '/items?kind=debitos&period=2027-13', null, 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_month']);
+$t->checkModule('unknown CBS request', $a, $app, 'POST', $cbs . '/requests/999999999/refresh', ['cnpj' => $taxId], 404,
+	static fn (array $v): bool => $v === ['error' => 'cbs_request_not_found']);
+$t->checkModule('CBS summary needs a fiscal profile', $a, $app, 'GET', $base . '/companies/' . $second . '/cbs/summary', null, 404,
+	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
+$t->checkModule('save synthetic credential for the CBS flow', $a, $app, 'PUT', $rfb,
+	['cnpj' => $taxId, 'clientId' => 'synthetic-client-cbs', 'clientSecret' => $secret], 200);
+
+$fake = new class implements HttpTransport {
+	/** @var list<array{int, string}> */
+	public array $answers = [];
+	/** @var list<array{string, string}> */
+	public array $calls = [];
+	public function post(string $url, array $headers, string $body): HttpResponse {
+		return $this->answer('POST', $url);
+	}
+	public function get(string $url, array $headers): HttpResponse {
+		return $this->answer('GET', $url);
+	}
+	private function answer(string $method, string $url): HttpResponse {
+		$this->calls[] = [$method, $url];
+		if (!str_starts_with($url, 'https://api.receitafederal.gov.br/') && !str_starts_with($url, 'https://signed.example/')) {
+			throw new \LogicException('unexpected host');
+		}
+		[$status, $body] = array_shift($this->answers) ?? throw new \LogicException('unexpected call');
+		return new HttpResponse($status, $body);
+	}
+};
+$tokens = new class implements TokenCache {
+	/** @var array<string, string> */
+	private array $values = [];
+	public function get(string $key): ?string {
+		return $this->values[$key] ?? null;
+	}
+	public function set(string $key, string $token, int $ttlSeconds): void {
+		$this->values[$key] = $token;
+	}
+	public function remove(string $key): void {
+		unset($this->values[$key]);
+	}
+};
+\OCP\Server::get(\OCP\IUserSession::class)->setUser(\OCP\Server::get(\OCP\IUserManager::class)->get($a));
+$service = new CbsAssessmentService(\OCP\Server::get(\OCP\IDBConnection::class), \OCP\Server::get(FinanceApi::class),
+	\OCP\Server::get(ProfileService::class), \OCP\Server::get(CredentialService::class), new CbsApiClient($fake, $tokens),
+	\OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class), \OCP\Server::get(\Psr\Log\LoggerInterface::class));
+$attempt = static function (callable $call): string {
+	try {
+		$call();
+		return 'ok';
+	} catch (\DomainException $e) {
+		return $e->getMessage();
+	}
+};
+$debit = static fn (string $key, float $assessed, float $balance): array => ['origem' => 1, 'documento' => 2, 'chave' => $key,
+	'emissao' => '2027-01-10T09:00:00-03:00', 'cbs' => ['apurado' => $assessed, 'saldoDevedor' => $balance]];
+$done = static fn (array $lines, string $period = '01/2027'): array => [
+	[200, '{"situacao":"CONCLUIDA"}'], [200, '{"urlAssinada":"https://signed.example/f"}'],
+	[200, json_encode(['ni' => substr($taxId, 0, 8), 'apuracao' => [['pa' => $period, 'debitos' => $lines]]])],
+];
+
+$fake->answers = [[200, '{"access_token":"synthetic-token","expires_in":3600}'], [201, '{"tiqueteSolicitacao":"SYN-1","tEASegundos":60}']];
+$first = $service->request($spaceId, $company, $taxId, 'debitos', $a);
+$t->record('CBS request sent with the CNPJ base', $first['status'] === 'pending' && $first['environment'] === 'restricted'
+	&& $fake->calls[1] === ['POST', 'https://api.receitafederal.gov.br/prr-apuracao-cbs/v2/debitos/' . substr($taxId, 0, 8)],
+	'request', $first);
+$t->record('one open request per kind', $attempt(fn () => $service->request($spaceId, $company, $taxId, 'debitos', $a)) === 'cbs_request_open', 'open');
+$fake->answers = [[200, '{"situacao":"EM_PROCESSAMENTO"}']];
+$t->record('request still processing', $service->refresh($spaceId, $company, $taxId, $first['id'])['status'] === 'processing', 'processing');
+$fake->answers = $done([$debit('NFS-A', 100.0, 100.0), $debit('NFS-B', 20.5, 20.5)]);
+$read = $service->refresh($spaceId, $company, $taxId, $first['id']);
+$t->record('completed request file read', $read['status'] === 'completed' && $read['items'] === 2 && $read['completedAt'] !== null, 'completed', $read);
+$t->checkModule('CBS balance of the period', $a, $app, 'GET', $cbs . '/summary', null, 200,
+	static fn (array $v): bool => count($v['periods']) === 1 && $v['periods'][0]['period'] === '2027-01'
+		&& $v['periods'][0]['debitAssessed'] === 12050 && $v['periods'][0]['debitBalance'] === 12050 && $v['lastCompleted'] !== null);
+
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-2"}'], ...$done([$debit('NFS-A', 100.0, 0.0), $debit('NFS-C', 3.0, 3.0)])];
+$second_ = $service->request($spaceId, $company, $taxId, 'debitos', $a);
+$service->refreshOpen();
+$t->record('background follow reads the incremental file', ($service->requestRow($second_['id'])['status'] ?? null) === 'completed', 'job');
+$t->checkModule('incremental file replaces the same document', $a, $app, 'GET', $cbs . '/summary', null, 200,
+	static fn (array $v): bool => $v['periods'][0]['debitAssessed'] === 12350 && $v['periods'][0]['debitBalance'] === 2350);
+$t->checkModule('items of the period', $a, $app, 'GET', $cbs . '/items?kind=debitos&period=2027-01', null, 200,
+	static fn (array $v): bool => count($v['items']) === 3 && $v['truncated'] === false
+		&& in_array(['NFS-A', 10000, 0], array_map(static fn (array $i): array => [$i['documentKey'], $i['amount'], $i['balance']], $v['items']), true));
+
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-3"}'], [200, '{"situacao":"ERRO","codigoErro":"ERRO_INTERNO"}']];
+$third = $service->request($spaceId, $company, $taxId, 'debitos', $a);
+$t->record('request error recorded', $service->refresh($spaceId, $company, $taxId, $third['id'])['errorCode'] === 'ERRO_INTERNO', 'error');
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-4"}']];
+$service->request($spaceId, $company, $taxId, 'creditos', $a);
+$fake->answers = [[201, '{"tiqueteSolicitacao":"SYN-5"}'], [200, '{"situacao":"EXPIRADA","codigoErro":"EXPIRADA"}']];
+$fourth = $service->request($spaceId, $company, $taxId, 'debitos', $a);
+$service->refresh($spaceId, $company, $taxId, $fourth['id']);
+$calls = count($fake->calls);
+$t->record('fifth daily request refused before calling the Receita',
+	$attempt(fn () => $service->request($spaceId, $company, $taxId, 'debitos', $a)) === 'cbs_daily_limit' && count($fake->calls) === $calls, 'limit');
+$fake->answers = [[429, '']];
+$t->record('refused by the Receita limit', $attempt(fn () => $service->request($spaceId, $company, $taxId, 'pagamentos', $a)) === 'rfb_rate_limited', 'rate');
+$t->checkModule('CBS requests listed with their status', $a, $app, 'GET', $cbs . '/requests', null, 200,
+	static fn (array $v): bool => array_column($v['requests'], 'status') === ['failed', 'expired', 'pending', 'error', 'completed', 'completed']
+		&& $v['requests'][0]['errorCode'] === 'rfb_rate_limited'
+		&& !str_contains((string)json_encode($v), 'synthetic-token') && !str_contains((string)json_encode($v), $secret));
+$t->checkModule('delete the CBS credential', $a, $app, 'DELETE', $rfb . '?cnpj=' . $taxId, null, 200);
 
 // Obligations calendar from the stored profile (lucro_real cooperative at this point).
 $calendar = $base . '/companies/' . $company . '/obligations';
