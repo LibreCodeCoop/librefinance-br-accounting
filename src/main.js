@@ -7,6 +7,7 @@
 import { createApp } from 'vue'
 import { t } from '@nextcloud/l10n'
 import BrAccountingView from './BrAccountingView.vue'
+import BrCnpjView from './BrCnpjView.vue'
 import { APP_ID } from './api.js'
 
 const screens = [{
@@ -19,6 +20,18 @@ const screens = [{
   keywords: t(APP_ID, 'Brazilian accounting tax reform CBS IBS SPED Reinf DCTFWeb obligations deadlines DARF postings'),
   mount(element, context) {
     const app = createApp(BrAccountingView, { context })
+    app.mount(element)
+    return () => app.unmount()
+  },
+}, {
+  id: 'brCnpj',
+  module: APP_ID,
+  label: t(APP_ID, 'Register from a CNPJ'),
+  group: 'financeTax',
+  icon: 'companies',
+  keywords: t(APP_ID, 'CNPJ lookup company customer supplier register'),
+  mount(element, context) {
+    const app = createApp(BrCnpjView, { context })
     app.mount(element)
     return () => app.unmount()
   },

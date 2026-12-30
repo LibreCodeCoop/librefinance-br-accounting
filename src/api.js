@@ -90,6 +90,14 @@ export function brAccountingApi(context) {
     }),
     deleteCredential: (value, kind, environment) => call(credential(value, kind, environment)
       + '?cnpj=' + cnpj(value), 'DELETE'),
+    cnpjService: () => call('/cnpj-lookup'),
+    // Sends the CNPJ, and nothing else, to the service the administrator chose.
+    cnpjLookup: value => call('/cnpj-lookup', 'POST', { cnpj: String(value) }),
+    // Registration in the core, which checks the permission and the data again.
+    coreCompanies: () => context.coreRequest('/companies'),
+    createCompany: data => context.coreRequest('/companies', 'POST', data),
+    updateCompany: (value, data) => context.coreRequest('/companies/' + id(value.id), 'PUT', data),
+    createContact: data => context.coreRequest('/contacts', 'POST', data),
     obligations: (value, from, to) => call(company(value) + '/obligations?from=' + month(from) + '&to=' + month(to)),
     cbsSummary: value => call(company(value) + '/cbs/summary'),
     cbsRequests: value => call(company(value) + '/cbs/requests'),
@@ -313,6 +321,12 @@ const messages = {
   mei_year_unsupported: () => t('librefinance_br_accounting', 'The MEI revenue can be recorded from 2026.'),
   mei_future_month: () => t('librefinance_br_accounting', 'This month has not started yet.'),
   invalid_revenue: () => t('librefinance_br_accounting', 'Enter the revenue as an amount in reais, zero or more.'),
+  invalid_cnpj: () => t('librefinance_br_accounting', 'This CNPJ is not valid. Check the characters.'),
+  cnpj_not_found: () => t('librefinance_br_accounting', 'The service does not know this CNPJ. It may be new: type the data instead.'),
+  cnpj_lookup_disabled: () => t('librefinance_br_accounting', 'The administrator has not enabled the CNPJ lookup.'),
+  cnpj_lookup_limited: () => t('librefinance_br_accounting', 'Too many lookups. Wait a minute, or type the data instead.'),
+  cnpj_lookup_unavailable: () => t('librefinance_br_accounting', 'The service did not answer. Type the data instead, or try again later.'),
+  cnpj_lookup_invalid: () => t('librefinance_br_accounting', 'The answer of the service could not be read. Type the data instead.'),
   invalid_environment: () => t('librefinance_br_accounting', 'Choose an environment.'),
   production_unavailable: () => t('librefinance_br_accounting', 'The administrator has not enabled the production environment of the government services.'),
   issuer_company_mismatch: () => t('librefinance_br_accounting', 'The profile CNPJ does not match the company.'),
