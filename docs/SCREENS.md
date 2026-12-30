@@ -23,6 +23,9 @@ The screen covers:
 - the account of each posting role, the monthly CBS posting and the NFS-e postings;
 - the CBS DARF.
 
+For an MEI it shows the profile, the deadlines and the revenue of the year instead of the
+credentials and the CBS sections.
+
 ## Build
 
 ```

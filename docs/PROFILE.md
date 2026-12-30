@@ -19,9 +19,11 @@ active Brazilian company registered in the workspace.
 
 | Field | Values |
 |---|---|
-| `taxRegime` | `simples_nacional`, `lucro_presumido`, `lucro_real` |
+| `taxRegime` | `mei`, `simples_nacional`, `lucro_presumido`, `lucro_real` |
 | `cooperative` | whether the company is a cooperative |
 | `cooperativeRegimeYear` | first year of the cooperative specific regime of CBS/IBS (LC 214/2025, arts. 271-272), only for cooperatives, 2026 or later; the option is made between 1 September and 31 October of the year before |
+| `meiOpenedOn` | opening date in the CNPJ (`YYYY-MM-DD`), required for the `mei` regime and ignored in the others |
+| `meiCargo` | whether the MEI is a cargo carrier (transportador autônomo de cargas), which has its own revenue limit |
 | `environment` | `restricted` (government test environment, default) or `production` (only when the administrator allows it) |
 
 ## Credentials
