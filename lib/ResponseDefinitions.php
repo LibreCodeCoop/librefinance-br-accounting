@@ -15,10 +15,12 @@ namespace OCA\LibreFinanceBrAccounting;
  * @psalm-type LibreFinanceBrAccountingProfile = array{
  *     companyId: int,
  *     cnpj: string,
- *     taxRegime: 'simples_nacional'|'lucro_presumido'|'lucro_real',
+ *     taxRegime: 'mei'|'simples_nacional'|'lucro_presumido'|'lucro_real',
  *     cooperative: bool,
  *     cooperativeRegimeYear: ?int,
  *     environment: 'restricted'|'production',
+ *     meiOpenedOn: ?string,
+ *     meiCargo: bool,
  *     updatedBy: string,
  *     updatedAt: int,
  * }
@@ -54,6 +56,30 @@ namespace OCA\LibreFinanceBrAccounting;
  *     from: string,
  *     to: string,
  *     obligations: list<LibreFinanceBrAccountingObligation>,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingMeiMonth = array{
+ *     period: string,
+ *     products: int,
+ *     services: int,
+ *     recorded: bool,
+ *     issuedServices: ?int,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingMeiYear = array{
+ *     companyId: int,
+ *     year: int,
+ *     openedOn: string,
+ *     cargo: bool,
+ *     months: list<LibreFinanceBrAccountingMeiMonth>,
+ *     products: int,
+ *     services: int,
+ *     total: int,
+ *     limit: int,
+ *     annualLimit: int,
+ *     limitMonths: int,
+ *     limitSource: string,
+ *     level: 'ok'|'near'|'exceeded'|'exceeded_over_20',
  * }
  *
  * @psalm-type LibreFinanceBrAccountingImportError = array{

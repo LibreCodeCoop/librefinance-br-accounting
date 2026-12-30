@@ -14,6 +14,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import LfSelect from './components/BrSelect.vue'
 import BrDarfPanel from './components/BrDarfPanel.vue'
+import BrMeiPanel from './components/BrMeiPanel.vue'
 import BrPostingsPanel from './components/BrPostingsPanel.vue'
 import {
   brAccountingApi, brAccountingError, brazilianCompanies, cbsKindLabel, cbsKindState, cbsStatusLabel, credentialLabel,
@@ -51,6 +52,7 @@ const todayValue = props.context.businessToday()
 onBeforeUnmount(() => { alive = false })
 
 const profile = computed(() => profiles.value.find(p => p.companyId === Number(companyId.value)) || null)
+const isMei = computed(() => profile.value?.taxRegime === 'mei')
 const steps = computed(() => setupSteps(company.value, profile.value, credentials.value))
 const stepLabels = {
   company: t('librefinance_br_accounting', 'Company'),
@@ -78,7 +80,7 @@ const help = {
 }
 
 function blankForm() {
-  return { taxRegime: 'lucro_presumido', cooperative: false, cooperativeRegimeYear: '', environment: 'restricted' }
+  return { taxRegime: 'lucro_presumido', cooperative: false, cooperativeRegimeYear: '', environment: 'restricted', meiOpenedOn: '', meiCargo: false }
 }
 function today() {
   return props.context.businessToday()
@@ -103,12 +105,13 @@ async function load() {
     form.value = saved ? {
       taxRegime: saved.taxRegime, cooperative: saved.cooperative,
       cooperativeRegimeYear: saved.cooperativeRegimeYear === null ? '' : String(saved.cooperativeRegimeYear),
-      environment: saved.environment,
+      environment: saved.environment, meiOpenedOn: saved.meiOpenedOn || '', meiCargo: saved.meiCargo === true,
     } : blankForm()
     if (!saved) {
       step.value = 'regime'
       return
     }
+    if (saved.taxRegime === 'mei' && ['rfb_integra', 'cgibs'].includes(step.value)) step.value = 'review'
     const window = monthWindow(today(), 3)
     const [creds, calendar, summary, requests] = await Promise.all([
       // Credentials need workspace.configure: other roles see the profile, the deadlines and the balances only.
@@ -154,8 +157,11 @@ async function act(work, message) {
 }
 function saveProfile() {
   act(async () => {
-    await api.saveProfile(company.value, { ...form.value, cooperativeRegimeYear: form.value.cooperativeRegimeYear || null })
-    step.value = 'rfb_integra'
+    await api.saveProfile(company.value, {
+      ...form.value, cooperative: form.value.cooperative && form.value.taxRegime !== 'mei',
+      cooperativeRegimeYear: form.value.cooperativeRegimeYear || null,
+    })
+    step.value = form.value.taxRegime === 'mei' ? 'review' : 'rfb_integra'
   }, t('librefinance_br_accounting', 'Fiscal profile saved.'))
 }
 function saveCredential(kind) {
@@ -211,7 +217,10 @@ function removeCredential(kind) {
         </table>
       </section>
 
-      <section v-if="profile" class="lf-surface" data-testid="br-cbs">
+      <BrMeiPanel v-if="isMei && company" :key="'mei-' + company.id + profile.meiOpenedOn + profile.meiCargo" :context="context" :api="api"
+        :company="company" :can-configure="canConfigure" :opened-on="profile.meiOpenedOn" :today="todayValue" />
+
+      <section v-if="profile && !isMei" class="lf-surface" data-testid="br-cbs">
         <h2>{{ t('librefinance_br_accounting', 'CBS assisted assessment') }}</h2>
         <p class="lf-muted">{{ t('librefinance_br_accounting', 'Balances per period from the files of the Receita Federal ({environment}).', { environment: environmentLabel(environment) }, { escape: false }) }}</p>
         <p v-if="!cbsPeriods.length" class="lf-muted">{{ t('librefinance_br_accounting', 'No file of the Receita received yet.') }}</p>
@@ -250,7 +259,7 @@ function removeCredential(kind) {
         </template>
       </section>
 
-      <template v-if="profile && company">
+      <template v-if="profile && !isMei && company">
         <BrPostingsPanel :key="'postings-' + company.id" :context="context" :api="api" :company="company" :can-configure="canConfigure" :today="todayValue" />
         <BrDarfPanel :key="'darf-' + company.id" :context="context" :api="api" :company="company" :can-configure="canConfigure" :ready="rfbReady" :today="todayValue" />
       </template>
@@ -275,8 +284,12 @@ function removeCredential(kind) {
         <h2>{{ stepLabels.regime }}</h2>
         <form class="lf-form-grid" data-testid="br-profile-form" @submit.prevent="saveProfile">
           <LfSelect id="lf-br-regime" v-model="form.taxRegime" :options="regimeOptions" :label="t('librefinance_br_accounting', 'Tax regime')" />
-          <NcCheckboxRadioSwitch v-model="form.cooperative">{{ t('librefinance_br_accounting', 'The company is a cooperative') }}</NcCheckboxRadioSwitch>
-          <NcTextField v-if="form.cooperative" v-model="form.cooperativeRegimeYear" inputmode="numeric"
+          <template v-if="form.taxRegime === 'mei'">
+            <NcTextField v-model="form.meiOpenedOn" type="date" required :label="t('librefinance_br_accounting', 'Opening date in the CNPJ')" />
+            <NcCheckboxRadioSwitch v-model="form.meiCargo">{{ t('librefinance_br_accounting', 'Cargo carrier (transportador autônomo de cargas), with its own limit') }}</NcCheckboxRadioSwitch>
+          </template>
+          <NcCheckboxRadioSwitch v-if="form.taxRegime !== 'mei'" v-model="form.cooperative">{{ t('librefinance_br_accounting', 'The company is a cooperative') }}</NcCheckboxRadioSwitch>
+          <NcTextField v-if="form.cooperative && form.taxRegime !== 'mei'" v-model="form.cooperativeRegimeYear" inputmode="numeric"
             :label="t('librefinance_br_accounting', 'First year of the cooperative specific regime of CBS/IBS (leave empty if not opted)')" />
           <LfSelect id="lf-br-environment" v-model="form.environment" :options="environmentOptions" :label="t('librefinance_br_accounting', 'Environment')" />
           <NcButton type="submit" variant="primary" :disabled="busy">{{ t('librefinance_br_accounting', 'Save fiscal profile') }}</NcButton>
@@ -309,7 +322,8 @@ function removeCredential(kind) {
           <li>{{ t('librefinance_br_accounting', 'Tax regime') }}: {{ taxRegimeLabel(profile.taxRegime) }}</li>
           <li v-if="profile.cooperative">{{ profile.cooperativeRegimeYear ? t('librefinance_br_accounting', 'Cooperative specific regime from {year}', { year: profile.cooperativeRegimeYear }, { escape: false }) : t('librefinance_br_accounting', 'Cooperative, specific regime not opted') }}</li>
           <li>{{ t('librefinance_br_accounting', 'Environment') }}: {{ environmentLabel(profile.environment) }}</li>
-          <li v-for="kind in ['rfb_integra', 'cgibs']" :key="kind">
+          <li v-if="isMei">{{ t('librefinance_br_accounting', 'Opening date in the CNPJ') }}: {{ formatLedgerDate(profile.meiOpenedOn) }}</li>
+          <li v-for="kind in isMei ? [] : ['rfb_integra', 'cgibs']" :key="kind">
             {{ credentialLabel(kind) }}: {{ credentialOf(kind)?.secretSet ? t('librefinance_br_accounting', 'configured') : t('librefinance_br_accounting', 'missing') }}
           </li>
         </ul>

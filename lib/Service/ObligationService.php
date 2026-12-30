@@ -41,7 +41,8 @@ final class ObligationService {
 			'from' => $from,
 			'to' => $to,
 			'obligations' => ObligationCalendar::between((string)$profile['tax_regime'],
-				(bool)(int)$profile['cooperative'], $from, $to, $this->start->period()),
+				(bool)(int)$profile['cooperative'], $from, $to, $this->start->period(),
+				$profile['mei_opened_on'] === null ? null : (string)$profile['mei_opened_on']),
 		];
 	}
 }

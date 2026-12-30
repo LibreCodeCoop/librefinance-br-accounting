@@ -7,12 +7,15 @@ declare(strict_types=1);
 
 namespace OCA\LibreFinanceBrAccounting\Domain;
 
+use DateTimeImmutable;
 use DomainException;
 
 /**
  * Rules of a company's fiscal profile, without storage.
  *
- * - taxRegime: simples_nacional, lucro_presumido or lucro_real.
+ * - taxRegime: mei, simples_nacional, lucro_presumido or lucro_real.
+ * - meiOpenedOn and meiCargo: only for an MEI, whose revenue limit depends on
+ *   the opening date (required) and on being a cargo carrier.
  * - cooperative: whether the company is a cooperative (Lei 5.764/1971).
  * - cooperativeRegimeYear: first calendar year of the cooperative specific
  *   regime of CBS/IBS (LC 214/2025, arts. 271-272), opted between 1 September
@@ -21,20 +24,33 @@ use DomainException;
  *   production, which the administrator must allow first.
  */
 final class FiscalProfile {
-	public const TAX_REGIMES = ['simples_nacional', 'lucro_presumido', 'lucro_real'];
+	public const TAX_REGIMES = ['mei', 'simples_nacional', 'lucro_presumido', 'lucro_real'];
 	public const ENVIRONMENTS = ['restricted', 'production'];
 	public const FIRST_REGIME_YEAR = 2026;
 	public const LAST_REGIME_YEAR = 2100;
 
 	/**
-	 * @return array{taxRegime: string, cooperative: bool, cooperativeRegimeYear: ?int, environment: string}
+	 * @return array{taxRegime: string, cooperative: bool, cooperativeRegimeYear: ?int, environment: string,
+	 *     meiOpenedOn: ?string, meiCargo: bool}
 	 * @throws DomainException invalid_tax_regime, invalid_cooperative_regime_year,
-	 *         cooperative_regime_requires_cooperative, invalid_environment, production_unavailable
+	 *         cooperative_regime_requires_cooperative, invalid_environment, production_unavailable,
+	 *         mei_cooperative, invalid_mei_opening
 	 */
 	public static function normalize(string $taxRegime, bool $cooperative, ?int $cooperativeRegimeYear,
-		string $environment, bool $productionAllowed): array {
+		string $environment, bool $productionAllowed, ?string $meiOpenedOn = null, bool $meiCargo = false): array {
 		if (!in_array($taxRegime, self::TAX_REGIMES, true)) {
 			throw new DomainException('invalid_tax_regime');
+		}
+		$mei = $taxRegime === 'mei';
+		if ($mei) {
+			// An MEI is an individual entrepreneur (LC 123/2006, art. 18-A, § 1º): never a cooperative.
+			if ($cooperative) {
+				throw new DomainException('mei_cooperative');
+			}
+			$opened = DateTimeImmutable::createFromFormat('!Y-m-d', (string)$meiOpenedOn);
+			if ($opened === false || $opened->format('Y-m-d') !== $meiOpenedOn || $meiOpenedOn < '1900-01-01') {
+				throw new DomainException('invalid_mei_opening');
+			}
 		}
 		if ($cooperativeRegimeYear !== null) {
 			if (!$cooperative) {
@@ -55,6 +71,8 @@ final class FiscalProfile {
 			'cooperative' => $cooperative,
 			'cooperativeRegimeYear' => $cooperativeRegimeYear,
 			'environment' => $environment,
+			'meiOpenedOn' => $mei ? $meiOpenedOn : null,
+			'meiCargo' => $mei && $meiCargo,
 		];
 	}
 }

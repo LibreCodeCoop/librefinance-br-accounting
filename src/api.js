@@ -14,7 +14,7 @@ let fallbackError = () => t('librefinance_br_accounting', 'The request failed. T
 export function setFallbackError(handler) {
   if (typeof handler === 'function') fallbackError = handler
 }
-export const TAX_REGIMES = Object.freeze(['simples_nacional', 'lucro_presumido', 'lucro_real'])
+export const TAX_REGIMES = Object.freeze(['mei', 'simples_nacional', 'lucro_presumido', 'lucro_real'])
 export const CREDENTIAL_KINDS = Object.freeze(['rfb_integra', 'cgibs'])
 export const ENVIRONMENTS = Object.freeze(['restricted', 'production'])
 export const CBS_KINDS = Object.freeze(['debitos', 'creditos', 'pagamentos', 'recolhimentos'])
@@ -42,6 +42,18 @@ function month(value) {
   if (typeof value !== 'string' || !monthPattern.test(value)) throw invalid()
   return value
 }
+function day(value) {
+  const text = String(value ?? '')
+  const date = new Date(text + 'T00:00:00Z')
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) {
+    throw new Error(messages.invalid_mei_opening())
+  }
+  return text
+}
+function cents(value) {
+  if (!Number.isSafeInteger(value) || value < 0) throw invalid()
+  return value
+}
 
 /** Active Brazilian companies with a CNPJ: the only ones the module accepts. */
 export function brazilianCompanies(companies) {
@@ -63,6 +75,11 @@ export function brAccountingApi(context) {
       cooperativeRegimeYear: profile.cooperative === true && profile.cooperativeRegimeYear
         ? id(profile.cooperativeRegimeYear) : null,
       environment: oneOf(profile.environment, ENVIRONMENTS),
+      ...profile.taxRegime === 'mei' ? { meiOpenedOn: day(profile.meiOpenedOn), meiCargo: profile.meiCargo === true } : {},
+    }),
+    meiRevenue: (value, year) => call(company(value) + '/mei/revenue?year=' + id(year)),
+    saveMeiRevenue: (value, period, products, services) => call(company(value) + '/mei/revenue/' + month(period), 'PUT', {
+      cnpj: cnpj(value), products: cents(products), services: cents(services),
     }),
     credentials: value => call(company(value) + '/credentials'),
     // An empty secret keeps the stored one (the server refuses it when the client id changes).
@@ -147,6 +164,39 @@ export function parseCents(text) {
   return cents
 }
 
+/** Cents of a month's revenue; empty and zero are both no revenue. */
+export function revenueCents(text) {
+  if (/^0*([.,]0{0,2})?$/.test(String(text ?? '').trim())) return 0
+  try {
+    return parseCents(text)
+  } catch {
+    throw new Error(messages.invalid_revenue())
+  }
+}
+
+/** Cents as typed in Brazil ("1234,56"), for the revenue fields. */
+export function meiAmount(minor) {
+  return Math.floor(minor / 100) + ',' + String(minor % 100).padStart(2, '0')
+}
+
+/** Years an MEI can record, newest first: from its opening, 2026 at the earliest, to the current one. */
+export function meiYears(openedOn, today) {
+  const years = []
+  for (let year = Number(today.slice(0, 4)); year >= Math.max(2026, Number(openedOn.slice(0, 4))); year--) {
+    years.push({ value: year, label: String(year) })
+  }
+  return years
+}
+
+export function meiLevelText(level) {
+  return {
+    ok: t('librefinance_br_accounting', 'Within the limit.'),
+    near: t('librefinance_br_accounting', 'Close to the limit: 80% or more is used. Plan the next months with an accountant.'),
+    exceeded: t('librefinance_br_accounting', 'Over the limit by up to 20%. The company must report it and may leave the MEI regime. Talk to an accountant now.'),
+    exceeded_over_20: t('librefinance_br_accounting', 'Over the limit by more than 20%. The change of regime can go back to January or to the opening. Talk to an accountant now.'),
+  }[level] || level
+}
+
 export function darfOpen(darf) {
   return Boolean(darf && CBS_OPEN.includes(darf.status))
 }
@@ -183,10 +233,15 @@ export function monthWindow(today, months = 3) {
 /**
  * The five setup steps of a company and whether each is done: the company,
  * its tax regime, the Receita Federal and the CGIBS credentials (in the
- * profile's environment) and the review of the obligations calendar.
+ * profile's environment) and the review of the obligations calendar. An MEI
+ * needs no credential.
  */
 export function setupSteps(company, profile, credentials) {
   const environment = profile?.environment || 'restricted'
+  if (profile?.taxRegime === 'mei') {
+    // An MEI has no CBS assessment here, so it needs no government credential.
+    return [{ id: 'company', done: Boolean(company) }, { id: 'regime', done: true }, { id: 'review', done: true }]
+  }
   const set = kind => (credentials || []).some(c => c.kind === kind && c.environment === environment && c.secretSet)
   return [
     { id: 'company', done: Boolean(company) },
@@ -227,6 +282,7 @@ export function cbsStatusLabel(status) {
 
 export function taxRegimeLabel(value) {
   return {
+    mei: t('librefinance_br_accounting', 'MEI (microempreendedor individual)'),
     simples_nacional: t('librefinance_br_accounting', 'Simples Nacional'),
     lucro_presumido: t('librefinance_br_accounting', 'Presumed profit (lucro presumido)'),
     lucro_real: t('librefinance_br_accounting', 'Actual profit (lucro real)'),
@@ -250,6 +306,13 @@ const messages = {
   invalid_tax_regime: () => t('librefinance_br_accounting', 'Choose a tax regime.'),
   cooperative_regime_requires_cooperative: () => t('librefinance_br_accounting', 'Only cooperatives can opt for the cooperative specific regime.'),
   invalid_cooperative_regime_year: () => t('librefinance_br_accounting', 'The cooperative specific regime starts in 2026 or later.'),
+  mei_cooperative: () => t('librefinance_br_accounting', 'An MEI cannot be a cooperative.'),
+  invalid_mei_opening: () => t('librefinance_br_accounting', 'Enter the opening date of the MEI.'),
+  mei_profile_required: () => t('librefinance_br_accounting', 'Only a company with the MEI tax regime has this summary.'),
+  mei_before_opening: () => t('librefinance_br_accounting', 'This month is before the opening of the company.'),
+  mei_year_unsupported: () => t('librefinance_br_accounting', 'The MEI revenue can be recorded from 2026.'),
+  mei_future_month: () => t('librefinance_br_accounting', 'This month has not started yet.'),
+  invalid_revenue: () => t('librefinance_br_accounting', 'Enter the revenue as an amount in reais, zero or more.'),
   invalid_environment: () => t('librefinance_br_accounting', 'Choose an environment.'),
   production_unavailable: () => t('librefinance_br_accounting', 'The administrator has not enabled the production environment of the government services.'),
   issuer_company_mismatch: () => t('librefinance_br_accounting', 'The profile CNPJ does not match the company.'),

@@ -17,12 +17,14 @@ Deadlines use the national calendar: weekends, national holidays (including 20 N
 2024) and the bank closing days of Carnival (Monday and Tuesday), Good Friday and Corpus Christi
 are not business days. State and municipal holidays are not considered.
 
-## Rules (checked on 21/12/2026)
+## Rules (checked on 21/12/2026; MEI on 29/12/2026)
 
 | Obligation | Who | Deadline | Source |
 |---|---|---|---|
-| EFD-Reinf | all regimes | day 15 of the following month, or the next business day | IN RFB 2.043/2021, art. 6º (IN RFB 2.163/2023) |
-| DCTFWeb | all regimes | last business day of the following month | IN RFB 2.237/2024 (IN RFB 2.248/2025) |
+| DAS-MEI | MEI | day 20 of the following month, or the next business day | Resolução CGSN 140/2018, art. 40 ([Manual do PGMEI](https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/manual_pgmei_2018.pdf), 19/11/2025) |
+| DASN-SIMEI | MEI | 31 May of the following year, business day or not | Resolução CGSN 140/2018, art. 109 ([Perguntas e Respostas MEI](https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/PerguntaoMEI.pdf), 3.9) |
+| EFD-Reinf | all regimes but the MEI | day 15 of the following month, or the next business day | IN RFB 2.043/2021, art. 6º (IN RFB 2.163/2023) |
+| DCTFWeb | all regimes but the MEI | last business day of the following month | IN RFB 2.237/2024 (IN RFB 2.248/2025) |
 | EFD-Contribuições | lucro presumido and real | 10th business day of the second following month | IN RFB 1.252/2012 |
 | IRPJ and CSLL, quarterly | lucro presumido | last business day of the month after the quarter | Lei 9.430/1996 |
 | ECD | lucro presumido and real | last business day of May of the following year | IN RFB 2.003/2021 |
@@ -42,7 +44,9 @@ keeps the regular rule (31 October).
 CBS and IBS deadlines of periods before the start of the collection (app setting
 `collection_start`, March 2027 by default after the STF decision of 21/12/2026) are left out.
 
-Not covered yet: Simples Nacional (PGDAS-D and DAS), CBS/IBS from November 2027, payment
+An MEI sees only its own two obligations, from the month it opened. See [MEI.md](MEI.md).
+
+Not covered yet: the obligations of an MEI with employees, Simples Nacional (PGDAS-D and DAS), CBS/IBS from November 2027, payment
 deadlines of the other federal taxes, state and municipal obligations, and the obligations of
 companies outside the fiscal profile (for example ECD for a lucro presumido company that keeps
 only the cash book). The rules are one table in `lib/Domain/ObligationCalendar.php`, each with

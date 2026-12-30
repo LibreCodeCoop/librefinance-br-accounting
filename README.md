@@ -28,6 +28,9 @@ government service.
 - Obligations calendar: the federal obligations of a company and their legal deadlines on
   national business days, each with its source norm. See [docs/OBLIGATIONS.md](docs/OBLIGATIONS.md).
 
+- MEI as its own tax regime: its two obligations, the gross revenue per month and the limit of
+  the year. See [docs/MEI.md](docs/MEI.md).
+
 - Associates of a cooperative, with the history of every change, and the associates file
   (REG001/REG099) of the option for the specific regime of IBS and CBS. See
   [docs/ASSOCIATES.md](docs/ASSOCIATES.md).
