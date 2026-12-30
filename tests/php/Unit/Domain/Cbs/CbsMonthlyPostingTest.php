@@ -10,6 +10,7 @@ namespace OCA\LibreFinanceBrAccounting\Tests\Unit\Domain\Cbs;
 use DomainException;
 use OCA\LibreFinanceBrAccounting\Domain\BrazilianChart;
 use OCA\LibreFinanceBrAccounting\Domain\Cbs\CbsMonthlyPosting;
+use OCA\LibreFinanceBrAccounting\Domain\Cbs\DocumentPosting;
 use PHPUnit\Framework\TestCase;
 
 final class CbsMonthlyPostingTest extends TestCase {
@@ -32,6 +33,32 @@ final class CbsMonthlyPostingTest extends TestCase {
 			['date' => '2027-02-28', 'description' => 'CBS 02/2027: créditos utilizados na compensação', 'reference' => 'cbs-2027-02-utilizados',
 				'lines' => [['accountId' => 13, 'debitMinor' => 2025], ['accountId' => 11, 'creditMinor' => 2025]]],
 		], $journals);
+	}
+
+	/** The synthetic month of docs/CBS-REHEARSAL.md, whose amounts were calculated by hand. */
+	public function testReferenceMonthOfTheRehearsal(): void {
+		$accounts = ['sales_tax' => 1, 'cbs_payable' => 2, 'ibs_payable' => 3, 'cbs_credit_appropriated' => 4,
+			'purchase_credit_recovery' => 5];
+		$journals = [];
+		foreach ([[98800, 475, 475, 'authorized'], [12197, 59, 59, 'authorized'], [19760, 95, 95, 'replaced'],
+			[24700, 119, 119, 'authorized'], [7904, 38, 38, 'cancelled']] as $i => [$cbs, $state, $municipality, $status]) {
+			$taxes = [];
+			foreach (['CBS' => $cbs, 'IBS_UF' => $state, 'IBS_MUN' => $municipality] as $tax => $amount) {
+				$taxes[] = ['tax' => $tax, 'amountMinor' => $amount, 'withheld' => false];
+			}
+			$journals[] = DocumentPosting::journal(['direction' => 'outbound', 'status' => $status, 'number' => (string)($i + 1),
+				'competence' => '2027-03-10', 'issuerTaxId' => '11222333000181', 'taxes' => $taxes], '11222333000181', $accounts);
+		}
+		$totals = CbsMonthlyPosting::totals([['cbs' => ['apropriacao' => ['apropriado' => 312, 'utilizacao' => ['utilizado' => 312]]]]]);
+		array_push($journals, ...CbsMonthlyPosting::journals('2027-03', $totals, $accounts));
+		$balances = array_fill(1, 5, 0);
+		foreach (array_filter($journals) as $journal) {
+			foreach ($journal['lines'] as $line) {
+				$balances[$line['accountId']] += ($line['debitMinor'] ?? 0) - ($line['creditMinor'] ?? 0);
+			}
+		}
+		self::assertSame([1 => 137003, 2 => -104497, 3 => -1306, 4 => 0, 5 => -31200], $balances);
+		self::assertSame(0, array_sum($balances));
 	}
 
 	public function testZeroTotalsGiveNoJournal(): void {

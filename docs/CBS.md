@@ -36,6 +36,8 @@ accountant sees the balances per assessment period without downloading files.
    and the principal and total paid (own payments and as acquirer), in cents.
    `GET …/cbs/items?kind=&period=` lists the lines behind a figure.
 
+The rehearsal before the collection starts is planned in [CBS-REHEARSAL.md](CBS-REHEARSAL.md).
+
 ## Limits respected
 
 | Rule of the Receita | What the app does |
