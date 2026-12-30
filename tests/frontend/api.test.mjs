@@ -18,8 +18,8 @@ register('data:text/javascript,' + encodeURIComponent(`
   }
 `))
 const {
-  brAccountingApi, brAccountingError, brazilianCompanies, cbsKindState, darfOpen, monthWindow, parseCents, postableAccounts,
-  postingBlockerLabel, postingKindLabel, postingRoleLabel, previousMonth, setFallbackError, setupSteps,
+  brAccountingApi, brAccountingError, brazilianCompanies, cbsKindState, darfOpen, meiAmount, meiLevelText, meiYears, monthWindow, parseCents, postableAccounts,
+  postingBlockerLabel, postingKindLabel, postingRoleLabel, previousMonth, revenueCents, setFallbackError, setupSteps,
 } = await import('../../src/api.js')
 
 // The shell's context: request() reaches this app's routes, coreRequest() core's.
@@ -60,7 +60,7 @@ test('the client calls the module routes of the selected workspace', async () =>
 test('invalid values never reach the network', async () => {
   const requests = []
   const api = brAccountingApi(fake(requests))
-  assert.throws(() => api.saveProfile(company, { taxRegime: 'mei', environment: 'restricted' }))
+  assert.throws(() => api.saveProfile(company, { taxRegime: 'nanoempreendedor', environment: 'restricted' }))
   assert.throws(() => api.saveProfile({ ...company, tax_id: '123' }, { taxRegime: 'lucro_real', environment: 'restricted' }))
   assert.throws(() => api.saveCredential(company, 'serpro', 'restricted', 'x', 'y'))
   assert.throws(() => api.deleteCredential(company, 'cgibs', 'homologation'))
@@ -177,6 +177,36 @@ test('posting helpers', () => {
   assert.equal(postingKindLabel('nfse'), 'NFS-e issued')
   assert.equal(brAccountingError({ response: { status: 409, data: { error: 'darf_request_open' } } }),
     'A DARF of this period is still waiting for the Receita.')
+})
+
+test('MEI: profile, revenue and limit', async () => {
+  const requests = []
+  const api = brAccountingApi(fake(requests))
+  const cnpj = company.tax_id
+  await api.saveProfile(company, { taxRegime: 'mei', environment: 'restricted', meiOpenedOn: '2026-09-15' })
+  await api.meiRevenue(company, 2026)
+  await api.saveMeiRevenue(company, '2026-10', 0, 123456)
+  assert.deepEqual(requests, [
+    ['PUT', '/companies/3/profile', { cnpj, taxRegime: 'mei', cooperative: false, cooperativeRegimeYear: null,
+      environment: 'restricted', meiOpenedOn: '2026-09-15', meiCargo: false }],
+    ['GET', '/companies/3/mei/revenue?year=2026', undefined],
+    ['PUT', '/companies/3/mei/revenue/2026-10', { cnpj, products: 0, services: 123456 }],
+  ])
+  for (const opened of ['', '2026-02-30', '15/09/2026']) {
+    assert.throws(() => api.saveProfile(company, { taxRegime: 'mei', environment: 'restricted', meiOpenedOn: opened }), /opening date/)
+  }
+  assert.throws(() => api.saveMeiRevenue(company, '2026-10', -1, 0))
+  assert.throws(() => api.saveMeiRevenue(company, '2026-10', 0, NaN))
+  assert.equal(requests.length, 3)
+
+  assert.deepEqual(['', '0', '0,00', '1.234,56', '10'].map(revenueCents), [0, 0, 0, 123456, 1000])
+  for (const bad of ['-1', 'abc', '1,234']) assert.throws(() => revenueCents(bad), /amount in reais/)
+  assert.equal(meiAmount(123405), '1234,05')
+  assert.deepEqual(meiYears('2019-03-01', '2027-01-10').map(y => y.value), [2027, 2026])
+  assert.deepEqual(meiYears('2027-02-01', '2026-12-29'), [])
+  assert.notEqual(meiLevelText('exceeded'), meiLevelText('exceeded_over_20'))
+  assert.deepEqual(setupSteps(company, { taxRegime: 'mei' }, []).map(s => [s.id, s.done]),
+    [['company', true], ['regime', true], ['review', true]])
 })
 
 test('errors this app does not name use the shell message', () => {
