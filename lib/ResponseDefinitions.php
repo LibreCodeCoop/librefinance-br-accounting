@@ -82,6 +82,26 @@ namespace OCA\LibreFinanceBrAccounting;
  *     level: 'ok'|'near'|'exceeded'|'exceeded_over_20',
  * }
  *
+ * @psalm-type LibreFinanceBrAccountingCnpjService = array{
+ *     enabled: bool,
+ *     service: ?string,
+ * }
+ *
+ * @psalm-type LibreFinanceBrAccountingCnpjLookup = array{
+ *     cnpj: string,
+ *     legalName: string,
+ *     tradeName: ?string,
+ *     status: ?string,
+ *     statusDate: ?string,
+ *     activityCode: ?string,
+ *     activity: ?string,
+ *     address: array{line1: ?string, line2: ?string, city: ?string, region: ?string, postalCode: ?string},
+ *     service: string,
+ *     lookedUpAt: int,
+ *     dataDate: ?string,
+ *     contacts: list<array{id: int, name: string}>,
+ * }
+ *
  * @psalm-type LibreFinanceBrAccountingImportError = array{
  *     error: string,
  *     errors: list<array{row: int, error: string}>,

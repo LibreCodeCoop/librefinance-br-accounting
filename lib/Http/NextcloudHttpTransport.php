@@ -12,8 +12,6 @@ use OCP\Http\Client\IResponse;
 
 /** HttpTransport over the Nextcloud HTTP client (proxy and CA settings of the instance). */
 final class NextcloudHttpTransport implements HttpTransport {
-	private const TIMEOUT = 30;
-
 	public function __construct(
 		private IClientService $clients,
 	) {
@@ -23,16 +21,16 @@ final class NextcloudHttpTransport implements HttpTransport {
 		return $this->send(fn () => $this->clients->newClient()->post($url, $this->options($headers) + ['body' => $body]));
 	}
 
-	public function get(string $url, array $headers): HttpResponse {
-		return $this->send(fn () => $this->clients->newClient()->get($url, $this->options($headers)));
+	public function get(string $url, array $headers, int $timeout = self::TIMEOUT): HttpResponse {
+		return $this->send(fn () => $this->clients->newClient()->get($url, $this->options($headers, $timeout)));
 	}
 
 	/**
 	 * @param array<string, string> $headers
 	 * @return array<string, mixed>
 	 */
-	private function options(array $headers): array {
-		return ['headers' => $headers, 'timeout' => self::TIMEOUT, 'http_errors' => false, 'nextcloud' => ['allow_local_address' => false]];
+	private function options(array $headers, int $timeout = self::TIMEOUT): array {
+		return ['headers' => $headers, 'timeout' => $timeout, 'http_errors' => false, 'nextcloud' => ['allow_local_address' => false]];
 	}
 
 	/** @param callable(): IResponse $call */

@@ -169,7 +169,7 @@ final class FakeTransport implements HttpTransport {
 		return $this->answer('POST', $url, $headers, $body);
 	}
 
-	public function get(string $url, array $headers): HttpResponse {
+	public function get(string $url, array $headers, int $timeout = self::TIMEOUT): HttpResponse {
 		return $this->answer('GET', $url, $headers, null);
 	}
 
