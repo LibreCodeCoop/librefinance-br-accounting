@@ -10,8 +10,8 @@ Nextcloud app (`librefinance_br_accounting`) that adds Brazilian accounting obli
 configures the company once and follows the reports, while LibreFinance prepares and
 delivers the obligations.
 
-Development preview: this release only stores configuration. Nothing is sent to any
-government service.
+Development preview. A government service, or the CNPJ data service the administrator chose, is
+called only when a person asks for it.
 
 ## What this release does
 
@@ -30,6 +30,9 @@ government service.
 
 - MEI as its own tax regime: its two obligations, the gross revenue per month and the limit of
   the year. See [docs/MEI.md](docs/MEI.md).
+
+- Company, customer or supplier filled in from the public data of a CNPJ, off by default. See
+  [docs/CNPJ.md](docs/CNPJ.md).
 
 - Associates of a cooperative, with the history of every change, and the associates file
   (REG001/REG099) of the option for the specific regime of IBS and CBS. See

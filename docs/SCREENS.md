@@ -15,7 +15,9 @@ The screens of this app live here, in `src/`. The LibreFinance shell (core
 - `src/api.js` calls this app's API only through `context.request()`, and the
   ledger accounts through `context.coreRequest()`.
 
-The screen covers:
+It also registers `brCnpj` (`src/BrCnpjView.vue`, see [CNPJ.md](CNPJ.md)).
+
+The screen `brAccounting` covers:
 
 - the fiscal profile and the government credentials;
 - the next deadlines;

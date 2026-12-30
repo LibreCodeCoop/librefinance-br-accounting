@@ -12,6 +12,9 @@ namespace OCA\LibreFinanceBrAccounting\Http;
  * clients are tested without the network and without Nextcloud.
  */
 interface HttpTransport {
+	/** Seconds to wait for an answer. */
+	public const TIMEOUT = 30;
+
 	/**
 	 * @param array<string, string> $headers
 	 * @throws TransportException when no HTTP answer was received
@@ -22,5 +25,5 @@ interface HttpTransport {
 	 * @param array<string, string> $headers
 	 * @throws TransportException when no HTTP answer was received
 	 */
-	public function get(string $url, array $headers): HttpResponse;
+	public function get(string $url, array $headers, int $timeout = self::TIMEOUT): HttpResponse;
 }

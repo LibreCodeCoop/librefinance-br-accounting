@@ -167,7 +167,7 @@ $fake = new class implements HttpTransport {
 	public function post(string $url, array $headers, string $body): HttpResponse {
 		return $this->answer('POST', $url);
 	}
-	public function get(string $url, array $headers): HttpResponse {
+	public function get(string $url, array $headers, int $timeout = self::TIMEOUT): HttpResponse {
 		return $this->answer('GET', $url);
 	}
 	private function answer(string $method, string $url): HttpResponse {
@@ -375,6 +375,66 @@ $meiYear = (new \OCA\LibreFinanceBrAccounting\Service\MeiRevenueService(\OCP\Ser
 	\OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class)))->year($spaceId, $mei, 2026);
 $t->record('issued NFS-e compared per month, never added to the total', array_column($meiYear['months'], 'issuedServices') === [12345, 500, 0]
 	&& $meiYear['total'] === 2430001, 'compared', $meiYear);
+
+// CNPJ lookup: off by default; the full flow runs in process against a fake service.
+$lookup = $base . '/cnpj-lookup';
+$appConfig = \OCP\Server::get(\OCP\IAppConfig::class);
+$appConfig->deleteKey($app, 'cnpj_lookup_url');
+$t->checkModule('the CNPJ lookup is off by default', $a, $app, 'GET', $lookup, null, 200,
+	static fn (array $v): bool => $v === ['enabled' => false, 'service' => null]);
+$t->checkModule('no lookup while it is off', $a, $app, 'POST', $lookup, ['cnpj' => $taxId], 422,
+	static fn (array $v): bool => $v === ['error' => 'cnpj_lookup_disabled']);
+$t->checkModule('viewer cannot look up', $b, $app, 'POST', $lookup, ['cnpj' => $taxId], 403);
+$t->checkModule('outsider cannot look up', $a, $app, 'POST', '/spaces/' . $foreign . '/cnpj-lookup', ['cnpj' => $taxId], 404);
+$lookupHttp = new class implements HttpTransport {
+	/** @var list<array{string, array<string, string>, int}> */
+	public array $calls = [];
+	/** @var list<array{int, string}|null> */
+	public array $answers = [];
+	public function post(string $url, array $headers, string $body): HttpResponse {
+		throw new \LogicException('the lookup never posts');
+	}
+	public function get(string $url, array $headers, int $timeout = self::TIMEOUT): HttpResponse {
+		$this->calls[] = [$url, $headers, $timeout];
+		$answer = array_shift($this->answers) ?? throw new \OCA\LibreFinanceBrAccounting\Http\TransportException('slow');
+		return new HttpResponse($answer[0], $answer[1]);
+	}
+};
+$cnpjService = new \OCA\LibreFinanceBrAccounting\Service\CnpjLookupService(\OCP\Server::get(FinanceApi::class), $appConfig, $lookupHttp,
+	\OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class));
+$lookupError = static function (string $value) use ($cnpjService, $spaceId): string {
+	try {
+		$cnpjService->lookup($spaceId, $value);
+		return '';
+	} catch (\DomainException $e) {
+		return $e->getMessage();
+	}
+};
+$appConfig->setValueString($app, 'cnpj_lookup_url', 'https://cnpj.example.test/api');
+try {
+	$t->record('the service that receives the CNPJ is named', $cnpjService->service($spaceId) === ['enabled' => true, 'service' => 'cnpj.example.test'], 'named');
+	$t->record('a CPF is never sent', $lookupError('529.982.247-25') === 'invalid_cnpj' && $lookupHttp->calls === [], 'cpf');
+	$t->check('supplier with that CNPJ', $a, 'POST', $base . '/contacts', ['name' => 'Synthetic supplier', 'kind' => 'vendor', 'taxId' => $otherTaxId], 201);
+	$lookupHttp->answers = [[200, (string)json_encode(['cnpj' => $otherTaxId, 'razao_social' => 'SINTETICA LTDA',
+		'qsa' => [['nome_socio' => 'PESSOA SINTETICA']]])], [200, '{"message":"2026-12"}']];
+	$found = $cnpjService->lookup($spaceId, $otherTaxId);
+	$t->record('found, with source, dates and the existing contact', $found['legalName'] === 'SINTETICA LTDA' && $found['service'] === 'cnpj.example.test'
+		&& $found['lookedUpAt'] > 0 && $found['dataDate'] === '2026-12' && array_column($found['contacts'], 'name') === ['Synthetic supplier']
+		&& !str_contains((string)json_encode($found), 'PESSOA'), 'found', $found);
+	$t->record('only the CNPJ leaves the server', $lookupHttp->calls === [
+		['https://cnpj.example.test/api/' . $otherTaxId, ['Accept' => 'application/json'], 8],
+		['https://cnpj.example.test/api/updated', ['Accept' => 'application/json'], 3]], 'calls', $lookupHttp->calls);
+	foreach ([[[404, '{}'], 'cnpj_not_found'], [[429, '{}'], 'cnpj_lookup_limited'], [[503, ''], 'cnpj_lookup_unavailable'],
+		[null, 'cnpj_lookup_unavailable'], [[200, '<html>'], 'cnpj_lookup_invalid']] as [$answer, $code]) {
+		$lookupHttp->answers = [$answer];
+		$got = $lookupError($otherTaxId);
+		$t->record('lookup failure: ' . $code, $got === $code, $got);
+	}
+	$lookupHttp->answers = [[200, (string)json_encode(['cnpj' => $otherTaxId, 'razao_social' => 'SINTETICA LTDA'])]];
+	$t->record('the date of the data is optional', $cnpjService->lookup($spaceId, $otherTaxId)['dataDate'] === null, 'optional');
+} finally {
+	$appConfig->deleteKey($app, 'cnpj_lookup_url');
+}
 
 // Associates of the cooperative and the associates file (synthetic, valid check digits).
 $associates = $base . '/companies/' . $company . '/associates';
