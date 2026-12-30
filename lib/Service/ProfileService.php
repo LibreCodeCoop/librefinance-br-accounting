@@ -55,11 +55,12 @@ final class ProfileService {
 	 * @throws DomainException see FiscalProfile::normalize and FinanceApi::requireCompanyCnpj; concurrent_change
 	 */
 	public function save(int $spaceId, int $companyId, string $cnpj, string $taxRegime, bool $cooperative,
-		?int $cooperativeRegimeYear, string $environment, string $uid): array {
+		?int $cooperativeRegimeYear, string $environment, string $uid, ?string $meiOpenedOn = null,
+		bool $meiCargo = false): array {
 		$this->finance->requireModuleCapability($spaceId, Application::APP_ID, 'workspace.configure');
 		$this->finance->requireCompanyCnpj($spaceId, Application::APP_ID, $companyId, $cnpj);
 		$profile = FiscalProfile::normalize($taxRegime, $cooperative, $cooperativeRegimeYear, $environment,
-			$this->productionAllowed());
+			$this->productionAllowed(), $meiOpenedOn, $meiCargo);
 		$values = [
 			'cnpj' => [$cnpj, IQueryBuilder::PARAM_STR],
 			'tax_regime' => [$profile['taxRegime'], IQueryBuilder::PARAM_STR],
@@ -67,6 +68,9 @@ final class ProfileService {
 			'cooperative_regime_year' => [$profile['cooperativeRegimeYear'],
 				$profile['cooperativeRegimeYear'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT],
 			'environment' => [$profile['environment'], IQueryBuilder::PARAM_STR],
+			'mei_opened_on' => [$profile['meiOpenedOn'],
+				$profile['meiOpenedOn'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR],
+			'mei_cargo' => [$profile['meiCargo'] ? 1 : 0, IQueryBuilder::PARAM_INT],
 			'updated_by' => [$uid, IQueryBuilder::PARAM_STR],
 			'updated_at' => [$this->time->getTime(), IQueryBuilder::PARAM_INT],
 		];
@@ -147,6 +151,7 @@ final class ProfileService {
 			'companyId' => (int)$row['company_id'],
 			'cnpj' => (string)$row['cnpj'],
 			'taxRegime' => match ($regime) {
+				'mei' => 'mei',
 				'lucro_presumido' => 'lucro_presumido',
 				'lucro_real' => 'lucro_real',
 				default => 'simples_nacional',
@@ -154,6 +159,8 @@ final class ProfileService {
 			'cooperative' => (bool)(int)$row['cooperative'],
 			'cooperativeRegimeYear' => $row['cooperative_regime_year'] === null ? null : (int)$row['cooperative_regime_year'],
 			'environment' => (string)$row['environment'] === 'production' ? 'production' : 'restricted',
+			'meiOpenedOn' => $row['mei_opened_on'] === null ? null : (string)$row['mei_opened_on'],
+			'meiCargo' => (bool)(int)$row['mei_cargo'],
 			'updatedBy' => (string)$row['updated_by'],
 			'updatedAt' => (int)$row['updated_at'],
 		];

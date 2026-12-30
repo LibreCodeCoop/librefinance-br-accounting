@@ -19,6 +19,8 @@ final class FiscalProfileTest extends TestCase {
 			'cooperative' => true,
 			'cooperativeRegimeYear' => 2027,
 			'environment' => 'restricted',
+			'meiOpenedOn' => null,
+			'meiCargo' => false,
 		], FiscalProfile::normalize('lucro_presumido', true, 2027, 'restricted', false));
 	}
 
@@ -29,10 +31,29 @@ final class FiscalProfileTest extends TestCase {
 		FiscalProfile::normalize('lucro_real', false, null, 'production', false);
 	}
 
+	public function testAnMeiNeedsItsOpeningDateAndIsNeverACooperative(): void {
+		$profile = FiscalProfile::normalize('mei', false, null, 'restricted', false, '2026-09-15', true);
+		self::assertSame(['mei', '2026-09-15', true], [$profile['taxRegime'], $profile['meiOpenedOn'], $profile['meiCargo']]);
+		foreach ([[false, null, 'invalid_mei_opening'], [false, '2026-02-30', 'invalid_mei_opening'],
+			[false, '15/09/2026', 'invalid_mei_opening'], [true, '2026-09-15', 'mei_cooperative']] as [$cooperative, $opened, $error]) {
+			try {
+				FiscalProfile::normalize('mei', $cooperative, null, 'restricted', false, $opened);
+				self::fail($error);
+			} catch (DomainException $e) {
+				self::assertSame($error, $e->getMessage());
+			}
+		}
+	}
+
+	public function testMeiFieldsAreDroppedInTheOtherRegimes(): void {
+		$profile = FiscalProfile::normalize('lucro_real', false, null, 'restricted', false, '2026-09-15', true);
+		self::assertSame([null, false], [$profile['meiOpenedOn'], $profile['meiCargo']]);
+	}
+
 	/** @return array<string, array{string, bool, ?int, string, string}> */
 	public static function invalid(): array {
 		return [
-			'unknown regime' => ['mei', false, null, 'restricted', 'invalid_tax_regime'],
+			'unknown regime' => ['nanoempreendedor', false, null, 'restricted', 'invalid_tax_regime'],
 			'regime case' => ['Lucro_Real', false, null, 'restricted', 'invalid_tax_regime'],
 			'regime year without cooperative' => ['lucro_real', false, 2027, 'restricted',
 				'cooperative_regime_requires_cooperative'],

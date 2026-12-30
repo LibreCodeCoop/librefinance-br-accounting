@@ -65,6 +65,34 @@ final class ObligationCalendarTest extends TestCase {
 		self::assertSame(['dctfweb', 'efd_reinf'], $ids);
 	}
 
+	/** @return list<array{string, string, string}> id, period and due date */
+	private static function mei(string $from, string $to, ?string $openedOn = null): array {
+		return array_map(static fn (array $o): array => [$o['id'], $o['period'], $o['dueDate']],
+			ObligationCalendar::between('mei', false, $from, $to, null, $openedOn));
+	}
+
+	public function testMeiHasOnlyItsOwnObligations(): void {
+		$ids = array_unique(array_column(ObligationCalendar::between('mei', false, '2027-01', '2028-12'), 'id'));
+		sort($ids);
+		self::assertSame(['das_mei', 'dasn_simei'], $ids);
+		foreach (['simples_nacional', 'lucro_presumido', 'lucro_real'] as $regime) {
+			self::assertNotContains('das_mei', array_column(ObligationCalendar::between($regime, true, '2027-01', '2027-12'), 'id'));
+		}
+	}
+
+	public function testMeiDeadlines(): void {
+		// 20 February 2027 is a Saturday: the next business day. The declaration never moves: 31 May 2026 is a Sunday.
+		self::assertSame([['das_mei', '2027-01', '2027-02-22']], self::mei('2027-02', '2027-02'));
+		self::assertSame([['das_mei', '2026-04', '2026-05-20'], ['dasn_simei', '2025', '2026-05-31']],
+			self::mei('2026-05', '2026-05'));
+	}
+
+	public function testMeiObligationsStartWithTheOpening(): void {
+		self::assertSame([['das_mei', '2026-11', '2026-12-21']], self::mei('2026-11', '2026-12', '2026-11-30'));
+		self::assertNotContains('dasn_simei', array_column(self::mei('2026-05', '2026-05', '2026-01-10'), 0));
+		self::assertContains('dasn_simei', array_column(self::mei('2027-05', '2027-05', '2026-12-31'), 0));
+	}
+
 	public function testCooperativeOptionOnlyForCooperatives(): void {
 		$ids = static fn (bool $cooperative): array => array_column(
 			ObligationCalendar::between('lucro_real', $cooperative, '2026-10', '2026-10'), 'id');

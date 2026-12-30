@@ -23,13 +23,17 @@ use DomainException;
  * the previous business day), nth (n-th business day), last (last business
  * day) or day (that calendar day, no adjustment).
  *
- * Deadlines checked on 21/12/2026. Not covered yet: Simples Nacional
- * (PGDAS-D/DAS), CBS/IBS after October 2027, state and municipal
+ * An MEI has only its own rules (das_mei, dasn_simei), from its opening on.
+ *
+ * Deadlines checked on 21/12/2026 (MEI: 29/12/2026). Not covered yet: Simples
+ * Nacional (PGDAS-D/DAS), an MEI with employees, CBS/IBS after October 2027, state and municipal
  * obligations, payment deadlines of the federal taxes.
  */
 final class ObligationCalendar {
 	public const MAX_MONTHS = 24;
 
+	private const MEI = ['mei'];
+	/** Every regime but the MEI, which has no part in the obligations of the others. */
 	private const ALL = ['simples_nacional', 'lucro_presumido', 'lucro_real'];
 	private const NOT_SIMPLES = ['lucro_presumido', 'lucro_real'];
 
@@ -38,6 +42,12 @@ final class ObligationCalendar {
 	 *     from: ?string, to: ?string, due: array{string, int, int}, source: string}>
 	 */
 	private const RULES = [
+		'das_mei' => ['name' => 'DAS-MEI (pagamento mensal)', 'periodicity' => 'monthly', 'regimes' => self::MEI,
+			'cooperativeOnly' => false, 'from' => null, 'to' => null, 'due' => ['day-next', 1, 20],
+			'source' => 'Resolução CGSN 140/2018, art. 40 (Manual do PGMEI, 19/11/2025)'],
+		'dasn_simei' => ['name' => 'DASN-SIMEI (declaração anual do MEI)', 'periodicity' => 'annual',
+			'regimes' => self::MEI, 'cooperativeOnly' => false, 'from' => null, 'to' => null,
+			'due' => ['day', 5, 31], 'source' => 'Resolução CGSN 140/2018, art. 109'],
 		'efd_reinf' => ['name' => 'EFD-Reinf', 'periodicity' => 'monthly', 'regimes' => self::ALL,
 			'cooperativeOnly' => false, 'from' => null, 'to' => null, 'due' => ['day-next', 1, 15],
 			'source' => 'IN RFB 2.043/2021, art. 6º (redação da IN RFB 2.163/2023)'],
@@ -86,13 +96,14 @@ final class ObligationCalendar {
 	 * Obligations due from the first day of $from to the last day of $to
 	 * (both Y-m), ordered by due date then id. With $collectionStart (Y-m),
 	 * the CBS and IBS deadlines of earlier periods are left out: nothing is
-	 * collected before it.
+	 * collected before it. With $openedOn (Y-m-d), the periods that ended
+	 * before the company opened are left out.
 	 *
 	 * @return list<array{id: string, name: string, period: string, dueDate: string, source: string}>
 	 * @throws DomainException invalid_month, invalid_range, range_too_long
 	 */
 	public static function between(string $taxRegime, bool $cooperative, string $from, string $to,
-		?string $collectionStart = null): array {
+		?string $collectionStart = null, ?string $openedOn = null): array {
 		$start = self::month($from);
 		$end = self::month($to)->modify('last day of this month');
 		if ($end < $start) {
@@ -114,8 +125,10 @@ final class ObligationCalendar {
 			while ($period <= $end) {
 				$key = $period->format('Y-m');
 				$collected = $collectionStart === null || !preg_match('/^(cbs|ibs)_/', $id) || $key >= $collectionStart;
-				if ($collected && ($rule['from'] === null || $key >= $rule['from']) && ($rule['to'] === null || $key <= $rule['to'])) {
-					$due = self::due($rule['due'], $period->modify('+' . ($length - 1) . ' months'));
+				$lastMonth = $period->modify('+' . ($length - 1) . ' months');
+				$open = $openedOn === null || $lastMonth->format('Y-m') >= substr($openedOn, 0, 7);
+				if ($collected && $open && ($rule['from'] === null || $key >= $rule['from']) && ($rule['to'] === null || $key <= $rule['to'])) {
+					$due = self::due($rule['due'], $lastMonth);
 					if ($due >= $start && $due <= $end) {
 						$items[] = ['id' => $id, 'name' => $rule['name'], 'period' => self::label($period, $length),
 							'dueDate' => $due->format('Y-m-d'), 'source' => $rule['source']];

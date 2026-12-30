@@ -72,7 +72,7 @@ $t->checkModule('CNPJ of another company refused', $a, $app, 'PUT', $profile, [.
 $t->checkModule('production refused without the administrator opt-in', $a, $app, 'PUT', $profile,
 	[...$valid, 'environment' => 'production'], 422,
 	static fn (array $v): bool => $v === ['error' => 'production_unavailable']);
-$t->checkModule('unknown tax regime refused', $a, $app, 'PUT', $profile, [...$valid, 'taxRegime' => 'mei'], 422,
+$t->checkModule('unknown tax regime refused', $a, $app, 'PUT', $profile, [...$valid, 'taxRegime' => 'nanoempreendedor'], 422,
 	static fn (array $v): bool => $v === ['error' => 'invalid_tax_regime']);
 $t->checkModule('regime year needs a cooperative', $a, $app, 'PUT', $profile, [...$valid, 'cooperative' => false], 422,
 	static fn (array $v): bool => $v === ['error' => 'cooperative_regime_requires_cooperative']);
@@ -311,6 +311,70 @@ $t->checkModule('calendar range limited', $a, $app, 'GET', $calendar . '?from=20
 $t->checkModule('calendar needs a fiscal profile', $a, $app, 'GET',
 	$base . '/companies/' . $second . '/obligations?from=2026-10&to=2026-10', null, 404,
 	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
+
+// MEI: its own regime, deadlines and revenue against the proportional limit of the opening year.
+$meiTaxId = $cnpj();
+$mei = (int)$t->check('register synthetic MEI', $a, 'POST', $base . '/companies',
+	['legalName' => 'Synthetic MEI ' . $tag, 'country' => 'BR', 'taxId' => $meiTaxId], 201)['id'];
+$meiBase = $base . '/companies/' . $mei;
+$revenue = $meiBase . '/mei/revenue';
+$meiProfile = ['cnpj' => $meiTaxId, 'taxRegime' => 'mei', 'meiOpenedOn' => '2026-10-20'];
+$t->checkModule('MEI needs its opening date', $a, $app, 'PUT', $meiBase . '/profile', ['cnpj' => $meiTaxId, 'taxRegime' => 'mei'], 422,
+	static fn (array $v): bool => $v === ['error' => 'invalid_mei_opening']);
+$t->checkModule('MEI is never a cooperative', $a, $app, 'PUT', $meiBase . '/profile', [...$meiProfile, 'cooperative' => true], 422,
+	static fn (array $v): bool => $v === ['error' => 'mei_cooperative']);
+$t->checkModule('MEI revenue needs a profile', $a, $app, 'GET', $revenue . '?year=2026', null, 404,
+	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
+$t->checkModule('save the MEI profile', $a, $app, 'PUT', $meiBase . '/profile', $meiProfile, 200,
+	static fn (array $v): bool => $v['taxRegime'] === 'mei' && $v['meiOpenedOn'] === '2026-10-20' && $v['meiCargo'] === false);
+$t->checkModule('MEI calendar has only the MEI obligations', $a, $app, 'GET', $meiBase . '/obligations?from=2026-10&to=2027-06', null, 200,
+	static fn (array $v): bool => array_values(array_unique(array_column($v['obligations'], 'id'))) === ['das_mei', 'dasn_simei']
+		&& $v['obligations'][0]['period'] === '2026-10' && $v['obligations'][0]['dueDate'] === '2026-11-23');
+$t->checkModule('proportional limit of the opening year', $a, $app, 'GET', $revenue . '?year=2026', null, 200,
+	static fn (array $v): bool => $v['limit'] === 2025000 && $v['annualLimit'] === 8100000 && $v['limitMonths'] === 3
+		&& $v['total'] === 0 && $v['level'] === 'ok' && array_column($v['months'], 'period') === ['2026-10', '2026-11', '2026-12']
+		&& $v['months'][0]['recorded'] === false && $v['months'][0]['issuedServices'] === null);
+$month = ['cnpj' => $meiTaxId, 'products' => 1000000, 'services' => 620000];
+$t->checkModule('record a month, products and services apart', $a, $app, 'PUT', $revenue . '/2026-10', $month, 200,
+	static fn (array $v): bool => $v['products'] === 1000000 && $v['services'] === 620000 && $v['total'] === 1620000
+		&& $v['level'] === 'near' && $v['months'][0]['recorded'] === true);
+$t->checkModule('correct the month in place', $a, $app, 'PUT', $revenue . '/2026-10', [...$month, 'services' => 1025001], 200,
+	static fn (array $v): bool => $v['total'] === 2025001 && $v['level'] === 'exceeded');
+$t->checkModule('over the limit by more than 20%', $a, $app, 'PUT', $revenue . '/2026-11', ['cnpj' => $meiTaxId, 'products' => 405000, 'services' => 0], 200,
+	static fn (array $v): bool => $v['total'] === 2430001 && $v['level'] === 'exceeded_over_20');
+foreach ([['2026-09', $month, 'mei_before_opening'], ['2099-01', $month, 'mei_future_month'], ['2026-13', $month, 'invalid_month'],
+	['2026-10', [...$month, 'services' => -1], 'invalid_revenue'], ['2026-10', [...$month, 'cnpj' => $taxId], 'issuer_company_mismatch']] as [$period, $body, $code]) {
+	$t->checkModule('refused revenue: ' . $code, $a, $app, 'PUT', $revenue . '/' . $period, $body, 422,
+		static fn (array $v): bool => $v === ['error' => $code]);
+}
+$t->checkModule('another regime has no MEI summary', $a, $app, 'GET', $base . '/companies/' . $company . '/mei/revenue?year=2026', null, 422,
+	static fn (array $v): bool => $v === ['error' => 'mei_profile_required']);
+$t->checkModule('viewer reads the MEI revenue', $b, $app, 'GET', $revenue . '?year=2026', null, 200,
+	static fn (array $v): bool => $v['total'] === 2430001);
+$t->checkModule('viewer cannot record revenue', $b, $app, 'PUT', $revenue . '/2026-12', $month, 403);
+$foreign = (int)$t->check('workspace of another user', $b, 'POST', '/spaces',
+	['name' => 'Synthetic other ' . $tag, 'kind' => 'organization', 'currency' => 'BRL'], 201)['id'];
+$t->check('enable the module there', $b, 'PUT', '/spaces/' . $foreign . '/modules/' . $app, ['enabled' => true], 200);
+$t->checkModule('outsider cannot read another workspace', $a, $app, 'GET', '/spaces/' . $foreign . '/companies/' . $mei . '/mei/revenue?year=2026', null, 404,
+	static fn (array $v): bool => $v === ['error' => 'space_not_found']);
+$t->checkModule('the MEI of another workspace is not found', $b, $app, 'GET', '/spaces/' . $foreign . '/companies/' . $mei . '/mei/revenue?year=2026', null, 404,
+	static fn (array $v): bool => $v === ['error' => 'profile_not_found']);
+$meiReader = new class($meiTaxId) implements \OCA\LibreFinanceBrAccounting\Service\FiscalDocumentReader {
+	public function __construct(private string $issuer) {
+	}
+	public function documents(int $spaceId, string $sourceId, string $from, string $to): array {
+		$row = ['direction' => 'outbound', 'status' => 'authorized', 'issuerTaxId' => $this->issuer, 'currency' => 'BRL',
+			'competence' => '2026-10-31', 'totalMinor' => 12345];
+		return [$row, [...$row, 'status' => 'cancelled'], [...$row, 'direction' => 'inbound'], [...$row, 'issuerTaxId' => '00000000000000'],
+			[...$row, 'competence' => '2026-11-01', 'totalMinor' => 500]];
+	}
+};
+\OCP\Server::get(\OCP\IUserSession::class)->setUser(\OCP\Server::get(\OCP\IUserManager::class)->get($a));
+$meiYear = (new \OCA\LibreFinanceBrAccounting\Service\MeiRevenueService(\OCP\Server::get(\OCP\IDBConnection::class),
+	\OCP\Server::get(FinanceApi::class), \OCP\Server::get(ProfileService::class), $meiReader,
+	\OCP\Server::get(\OCP\AppFramework\Utility\ITimeFactory::class)))->year($spaceId, $mei, 2026);
+$t->record('issued NFS-e compared per month, never added to the total', array_column($meiYear['months'], 'issuedServices') === [12345, 500, 0]
+	&& $meiYear['total'] === 2430001, 'compared', $meiYear);
 
 // Associates of the cooperative and the associates file (synthetic, valid check digits).
 $associates = $base . '/companies/' . $company . '/associates';
